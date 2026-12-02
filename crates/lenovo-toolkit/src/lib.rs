@@ -2,6 +2,7 @@
 //! manifest `requireAdministrator` của file chạy. Nhãn lấy từ Resource.resx của bản gốc.
 
 // Khay hệ thống nằm trong lib để test (kể cả đo kích thước tooltip) chạy được: bin có manifest admin nên `test = false`.
+pub mod history;
 pub mod icons;
 pub mod tray;
 
@@ -484,82 +485,102 @@ pub fn battery_status_line(d: &BatteryDetail, lang: Lang) -> String {
     }
 }
 
+/// Tách giá trị hiển thị thành (số, đơn vị) để ô Pin vẽ số lớn và đơn vị nhỏ: "31.8 °C" thành ("31.8", "°C").
+pub fn split_unit(v: &str) -> (&str, &str) {
+    v.split_once(' ').unwrap_or((v, ""))
+}
+
+/// Dòng tóm tắt dưới biểu đồ mức pin: "Đã dùng 12%, trung bình 14.2 W".
+pub fn chart_summary(used: i32, avg_w: Option<f32>, lang: Lang) -> String {
+    let head = match (used.signum(), lang) {
+        (1, Lang::Vi) => format!("Đã dùng {used}%"),
+        (1, Lang::En) => format!("Used {used}%"),
+        (-1, Lang::Vi) => format!("Đã sạc {}%", -used),
+        (-1, Lang::En) => format!("Charged {}%", -used),
+        (_, Lang::Vi) => "Mức pin không đổi".to_string(),
+        (_, Lang::En) => "No change".to_string(),
+    };
+    match (avg_w, lang) {
+        (Some(w), Lang::Vi) => format!("{head}, trung bình {w:.1} W"),
+        (Some(w), Lang::En) => format!("{head}, average {w:.1} W"),
+        (None, _) => head,
+    }
+}
+
 /// Tạo danh sách hàng thông tin trang Battery theo đúng thứ tự và nhãn của `BatteryPage.xaml` gốc.
 pub fn build_battery_rows(d: &BatteryDetail, lang: Lang) -> Vec<(&'static str, &'static str, String)> {
     let mut rows = Vec::with_capacity(11);
-    if d.temperature_c.is_some() {
-        rows.push((
-            tr(lang, "Battery temperature", "Nhiệt độ pin"),
-            tr(lang, "Current temperature of the battery.", "Nhiệt độ hiện tại của viên pin."),
-            temp_f64(d.temperature_c),
-        ));
-    }
     rows.push((
-        tr(lang, "Discharge rate", "Công suất sạc / xả"),
+        tr(lang, "Battery temperature", "Nhiệt độ pin"),
+        tr(lang, "Current temperature of the battery.", "Nhiệt độ hiện tại của viên pin."),
+        temp_f64(d.temperature_c),
+    ));
+    rows.push((
+        tr(lang, "Discharge rate", "Sạc / xả"),
         tr(
             lang,
             "Rate at which battery is charged (+), or discharged (-).",
-            "Tốc độ nạp điện (+) hoặc xả điện (-) hiện tại của pin.",
+            "Tốc độ nạp hoặc xả điện hiện tại của pin.",
         ),
         watt_signed(d.rate_mw),
     ));
     rows.push((
-        tr(lang, "Minimum discharge rate", "Công suất tối thiểu"),
+        tr(lang, "Minimum discharge rate", "Thấp nhất"),
         tr(
             lang,
             "Minimum rate at which battery is charged (+), or discharged (-).",
-            "Mức công suất sạc (+) hoặc xả (-) thấp nhất ghi nhận trong phiên.",
+            "Trong phiên này.",
         ),
         watt_signed(d.min_rate_mw),
     ));
     rows.push((
-        tr(lang, "Maximum discharge rate", "Công suất tối đa"),
+        tr(lang, "Maximum discharge rate", "Cao nhất"),
         tr(
             lang,
             "Maximum rate at which battery is charged (+), or discharged (-).",
-            "Mức công suất sạc (+) hoặc xả (-) cao nhất ghi nhận trong phiên.",
+            "Trong phiên này.",
         ),
         watt_signed(d.max_rate_mw),
     ));
     rows.push((
-        tr(lang, "Current capacity", "Dung lượng hiện tại"),
-        tr(lang, "Current battery capacity.", "Mức năng lượng hiện đang tích trữ trong pin."),
+        tr(lang, "Current capacity", "Hiện tại"),
+        tr(lang, "Current battery capacity.", "Năng lượng đang tích trữ trong pin."),
         wh_text(d.current_capacity_mwh),
     ));
     rows.push((
-        tr(lang, "Full charge capacity", "Dung lượng khi sạc đầy"),
+        tr(lang, "Full charge capacity", "Khi sạc đầy"),
         tr(
             lang,
             "Battery capacity when fully charged.",
-            "Dung lượng tối đa thực tế khi sạc đầy 100%.",
+            "Tối đa thực tế.",
         ),
         wh_text(d.full_charge_capacity_mwh),
     ));
     rows.push((
-        tr(lang, "Design capacity", "Dung lượng thiết kế"),
+        tr(lang, "Design capacity", "Thiết kế"),
         tr(
             lang,
             "Battery capacity as designed.",
-            "Dung lượng gốc của nhà sản xuất khi xuất xưởng.",
+            "Gốc khi xuất xưởng.",
         ),
         wh_text(d.design_capacity_mwh),
     ));
     rows.push((
-        tr(lang, "Battery health", "Độ bền pin (Health)"),
+        tr(lang, "Battery health", "Độ bền pin"),
         tr(
             lang,
             "Battery maximum charge capacity.",
-            "Tỷ lệ dung lượng sạc đầy thực tế so với dung lượng thiết kế.",
+            "Dung lượng sạc đầy so với thiết kế.",
         ),
         d.health_percent()
             .map_or_else(|| DASH.into(), |h| format!("{h:.2} %")),
     ));
     rows.push((
-        tr(lang, "Cycle count", "Số chu kỳ sạc (Cycle count)"),
+        tr(lang, "Cycle count", "Số chu kỳ sạc"),
         tr(
             lang,
             "Number of charge/discharge cycles.",
-            "Tổng số chu kỳ nạp/xả của viên pin.",
+            "Tổng số lần nạp và xả của viên pin.",
         ),
         d.cycle_count.to_string(),
     ));
@@ -569,7 +590,7 @@ pub fn build_battery_rows(d: &BatteryDetail, lang: Lang) -> Vec<(&'static str, &
             tr(
                 lang,
                 "When was the battery manufactured.",
-                "Ngày viên pin được sản xuất tại nhà máy.",
+                "Ngày viên pin ra khỏi nhà máy.",
             ),
             mfg.clone(),
         ));
@@ -580,7 +601,7 @@ pub fn build_battery_rows(d: &BatteryDetail, lang: Lang) -> Vec<(&'static str, &
             tr(
                 lang,
                 "When was the battery first used.",
-                "Ngày viên pin được kích hoạt sử dụng lần đầu.",
+                "Ngày viên pin được kích hoạt.",
             ),
             first.clone(),
         ));
@@ -636,6 +657,16 @@ mod tests {
     }
 
     #[test]
+    fn splits_unit_and_summarizes_chart() {
+        assert_eq!(split_unit("31.8 °C"), ("31.8", "°C"));
+        assert_eq!(split_unit("2024-03-12"), ("2024-03-12", ""));
+        assert_eq!(split_unit("-"), ("-", ""));
+        assert_eq!(chart_summary(12, Some(14.2), Lang::Vi), "Đã dùng 12%, trung bình 14.2 W");
+        assert_eq!(chart_summary(-3, None, Lang::Vi), "Đã sạc 3%");
+        assert_eq!(chart_summary(0, None, Lang::En), "No change");
+    }
+
+    #[test]
     fn formats_battery_details_and_rows() {
         use lenovo_toolkit_core::battery::BatteryDetail;
         assert_eq!(watt_signed(Some(15_230)), "+15.23 W");
@@ -677,6 +708,6 @@ mod tests {
 
         let rows_vi = build_battery_rows(&d, Lang::Vi);
         assert_eq!(rows_vi[0].0, "Nhiệt độ pin");
-        assert_eq!(rows_vi[7].0, "Độ bền pin (Health)");
+        assert_eq!(rows_vi[7].0, "Độ bền pin");
     }
 }

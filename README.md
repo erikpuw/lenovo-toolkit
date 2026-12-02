@@ -22,7 +22,7 @@
 | Chế độ nguồn | Quiet, Balance, Performance, Extreme và Custom, tùy máy hỗ trợ. Fn+Q dùng được và ứng dụng cập nhật theo. Performance, Extreme và Custom cần cắm sạc, và trên các BIOS có lỗi chuyển chế độ thì ứng dụng đi qua một chế độ trung gian trước, giống bản gốc. Ở Balance, nút bánh răng mở công tắc AI Engine. |
 | Custom mode | Hai cấu hình. Mặc định của Lenovo bị khóa. Cấu hình Custom chỉnh giới hạn firmware theo đúng bước của firmware và cảnh báo khi giá trị rủi ro. Quạt tối đa mặc định tắt và được ghi lại là tắt mỗi lần áp dụng, nên quạt không bị kẹt ở 100%. |
 | Quạt và cảm biến | Nhiệt độ CPU, GPU và PCH, tốc độ quạt, mức dùng CPU, GPU và RAM, phần trăm pin. |
-| Pin | Chế độ sạc (Thường, Nhanh, Bảo vệ pin 80%), sạc pin qua đêm, luôn bật sạc USB. Trang Pin hiện nhiệt độ, tốc độ sạc và xả, dung lượng, sức khỏe, số chu kỳ và ngày tháng. |
+| Pin | Chế độ sạc (Thường, Nhanh, Bảo vệ pin 80%), sạc pin qua đêm, luôn bật sạc USB. Trang Pin chia thành các ô vuông: mức pin kèm biểu đồ 60 phút gần nhất, công suất sạc và xả, nhiệt độ, dung lượng, độ bền pin, số chu kỳ và ngày tháng. Biểu đồ chỉ giữ dữ liệu từ lúc ứng dụng chạy. |
 | Đồ họa và màn hình | Chế độ hoạt động GPU, trạng thái card rời, công tắc ép xung GPU nếu máy hỗ trợ, tần số quét, overdrive. Fn+R đổi vòng tần số quét. |
 | Phím và đèn | Đèn nền bàn phím, đèn logo và đèn cổng, khóa touchpad, khóa Fn, khóa phím Windows. Fn+F4 tắt mic và Fn+F9 mở ứng dụng. |
 | Thông báo phím | Một dòng ngắn ở đáy màn hình khi đổi chế độ nguồn, Fn lock, camera, mic, touchpad và đèn bàn phím, mỗi loại có icon riêng. Từng loại tắt được trong Cài đặt. Không hiện đè lên game toàn màn hình hay lúc trình chiếu. |

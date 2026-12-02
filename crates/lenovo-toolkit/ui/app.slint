@@ -18,6 +18,9 @@ global Palette {
     out property <color> warn: #ffb74d;
     out property <color> bar-track: #3b4049;
     out property <color> bar-fill: #38bdf8;
+    out property <color> tile-border: #2e3138;
+    out property <color> tile-hover: #262930;
+    out property <color> tile-sub: #9ea5b3;
 }
 
 // kind: 0 = danh sách chọn, 1 = công tắc, 2 = danh sách chọn + nút bánh răng (AI Engine / Custom Mode),
@@ -25,7 +28,7 @@ global Palette {
 export struct Item { id: string, icon: string, title: string, message: string, hint: string, kind: int, options: [string], value: string, on: bool }
 export struct SensorRow { label: string, value: string, fraction: float }
 export struct SectionData { title: string, subtitle: string, rows: [SensorRow] }
-export struct InfoRow { title: string, message: string, value: string }
+export struct InfoRow { title: string, message: string, value: string, unit: string }
 export struct TuneRow { id: int, title: string, description: string, warning: string, value-text: string, can-dec: bool, can-inc: bool, changed: bool }
 export struct SubItem { title: string, right: string, sub: string }
 export struct DriveItem { title: string, usage: string, model: string, fraction: float }
@@ -420,62 +423,332 @@ component DashboardPage inherits Flickable {
     }
 }
 
+/// Ô vuông của trang Battery (thiết kế v4). kind: 0 = ô thường, 1 = Sạc / xả (kèm đường công suất),
+/// 2 = Độ bền pin (kèm vòng tròn `frac`).
+component BTile inherits Rectangle {
+    in property <InfoRow> data;
+    in property <int> kind;
+    in property <string> spark;
+    in property <float> frac;
+
+    background: ta.has-hover ? Palette.tile-hover : Palette.panel-bg;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Palette.tile-border;
+    transform-scale: ta.pressed ? 0.98 : 1.0;
+    animate background { duration: 160ms; easing: ease-out; }
+    animate transform-scale { duration: 160ms; easing: ease-out; }
+
+    ta := TouchArea { }
+    VerticalLayout {
+        padding: 14px;
+        alignment: space-between;
+        VerticalLayout {
+            spacing: 3px;
+            Text { text: root.data.title; color: Palette.tile-sub; font-size: 13px; }
+            Text { text: root.data.message; color: Palette.tile-sub; font-size: 12px; wrap: word-wrap; }
+        }
+        if root.kind == 1 : Path {
+            height: (root.width - 28px) / 4;
+            viewbox-width: 200;
+            viewbox-height: 50;
+            commands: root.spark;
+            stroke: Palette.accent;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+        }
+        if root.kind == 2 : HorizontalLayout { alignment: center; Rectangle {
+            width: 128px;
+            height: 128px;
+            Path {
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Palette.tile-border;
+                stroke-width: 10px;
+                fill: transparent;
+                MoveTo { x: 50; y: 8; }
+                ArcTo { x: 50; y: 92; radius-x: 42; radius-y: 42; sweep: true; }
+                ArcTo { x: 50; y: 8; radius-x: 42; radius-y: 42; sweep: true; }
+            }
+            Path {
+                property <float> f: root.frac < 0.001 ? 0.001 : (root.frac > 0.999 ? 0.999 : root.frac);
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Palette.accent;
+                stroke-width: 10px;
+                stroke-line-cap: round;
+                fill: transparent;
+                MoveTo { x: 50; y: 8; }
+                ArcTo {
+                    x: 50 + 42 * sin(360deg * parent.f);
+                    y: 50 - 42 * cos(360deg * parent.f);
+                    radius-x: 42;
+                    radius-y: 42;
+                    large-arc: parent.f > 0.5;
+                    sweep: true;
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text { text: root.data.value; color: Palette.text; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                Text { text: root.data.unit; color: Palette.tile-sub; font-size: 13px; vertical-alignment: center; }
+            }
+        } }
+        if root.kind != 2 : HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            Text {
+                text: root.data.value;
+                color: Palette.text;
+                font-size: root.kind == 1 ? 48px : 28px;
+                font-weight: 600;
+                letter-spacing: root.kind == 1 ? -1.4px : -0.5px;
+                vertical-alignment: bottom;
+            }
+            VerticalLayout {
+                padding-bottom: root.kind == 1 ? 6px : 3px;
+                Text { text: root.data.unit; color: Palette.tile-sub; font-size: root.kind == 1 ? 15px : 13px; vertical-alignment: bottom; }
+            }
+        }
+        if root.kind == 2 : Rectangle { height: 0px; }
+    }
+}
+
+/// Mục lưới của trang Battery: tiêu đề nhóm + gợi ý bên phải, rồi vùng đặt các ô vuông.
+component BSection inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <length> grid-height;
+    padding-top: 32px;
+    spacing: 12px;
+    HorizontalLayout {
+        Text { text: root.title; color: Palette.text; font-size: 15px; font-weight: 500; vertical-alignment: bottom; }
+        Text { text: root.hint; color: Palette.tile-sub; font-size: 12px; horizontal-alignment: right; vertical-alignment: bottom; horizontal-stretch: 1; }
+    }
+    Rectangle {
+        height: root.grid-height;
+        @children
+    }
+}
+
 component BatteryPage inherits Flickable {
     in property <bool> vi;
     in property <string> percent-text;
     in property <string> status-text;
     in property <string> warning-text;
     in property <[InfoRow]> rows;
+    in property <float> health;
+    in property <string> chart-line;
+    in property <string> chart-area;
+    in property <string> spark;
+    in property <float> plug-x;
+    in property <float> last-y;
+    in property <string> axis-top;
+    in property <string> axis-mid;
+    in property <string> axis-bottom;
+    in property <string> summary;
+
+    // Nội dung rộng tối đa 720px và căn giữa; ô vuông: 4 cột, khoảng cách 8px.
+    property <length> inner: min(root.width - 48px, 720px);
+    property <length> cell: (root.inner - 24px) / 4;
+    property <length> gap: 8px;
+    // Khung biểu đồ có đúng tỉ lệ 5:1 của hệ toạ độ đường vẽ (Path giữ nguyên tỉ lệ khung).
+    property <length> plot-bw: (root.inner - 8px) * 2 / 3 - 36px - 30px;
+    property <length> plot-bh: root.plot-bw / 5;
 
     content-height: content.preferred-height;
 
     content := VerticalLayout {
-        padding: 20px;
-        spacing: 14px;
+        x: (root.width - root.inner) / 2;
+        width: root.inner;
+        padding-top: 24px;
+        padding-bottom: 24px;
         alignment: start;
 
-        Text { text: root.vi ? "Thông tin Pin" : "Battery"; color: Palette.text; font-size: 24px; font-weight: 700; }
+        Text { text: root.vi ? "Thông tin Pin" : "Battery"; color: Palette.text; font-size: 22px; font-weight: 600; }
+        Rectangle { height: 16px; }
 
-        Rectangle {
-            background: Palette.card-bg;
-            border-radius: 10px;
-            border-width: 1px;
-            border-color: Palette.card-border;
-            HorizontalLayout {
-                padding: 18px;
-                spacing: 22px;
-                Icon { glyph: "\u{E83F}"; font-size: 56px; color: Palette.accent; width: 72px; }
+        // Khối đầu trang: mức pin hiện tại + biểu đồ 60 phút.
+        HorizontalLayout {
+            height: root.plot-bh + 93px;
+            spacing: 8px;
+            Rectangle {
+                width: (root.inner - 8px) / 3;
+                background: Palette.panel-bg;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Palette.tile-border;
                 VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    Text { text: root.percent-text; color: Palette.text; font-size: 32px; font-weight: 700; }
-                    Text { text: root.status-text; color: Palette.subtext; font-size: 15px; }
-                    if root.warning-text != "" : Text { text: root.warning-text; color: Palette.warn; font-size: 13px; font-weight: 600; }
+                    padding: 18px;
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 12px;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 2px;
+                            Text { text: root.percent-text; color: Palette.accent; font-size: 72px; font-weight: 600; letter-spacing: -2.9px; vertical-alignment: bottom; }
+                            if root.percent-text != "-" : VerticalLayout {
+                                padding-bottom: 8px;
+                                Text { text: "%"; color: Palette.accent; font-size: 28px; vertical-alignment: bottom; }
+                            }
+                        }
+                        Text { text: root.status-text; color: Palette.text; font-size: 14px; wrap: word-wrap; }
+                    }
+                    if root.warning-text != "" : HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            height: 24px;
+                            width: warn-text.preferred-width + 20px;
+                            border-radius: 6px;
+                            background: Palette.warn.with-alpha(0.14);
+                            warn-text := Text { text: root.warning-text; color: Palette.warn; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: center; }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: (root.inner - 8px) * 2 / 3;
+                background: Palette.panel-bg;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Palette.tile-border;
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: root.vi ? "60 phút qua" : "Last 60 minutes"; color: Palette.tile-sub; font-size: 12px; }
+                        Text { text: root.summary; color: Palette.tile-sub; font-size: 12px; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+                    }
+                    plot := Rectangle {
+                        height: root.plot-bh + 34px;
+                        property <length> bx: 30px;
+                        property <length> by: 8px;
+                        property <length> bw: root.plot-bw;
+                        property <length> bh: root.plot-bh;
+
+                        for i in 3 : Rectangle {
+                            x: plot.bx;
+                            y: plot.by + plot.bh * i / 2;
+                            width: plot.bw;
+                            height: 1px;
+                            background: Palette.tile-border;
+                        }
+                        for i in 3 : Text {
+                            x: 0px;
+                            y: plot.by + plot.bh * i / 2 - 8px;
+                            text: i == 0 ? root.axis-top : (i == 1 ? root.axis-mid : root.axis-bottom);
+                            color: Palette.tile-sub;
+                            font-size: 11px;
+                        }
+                        Path {
+                            x: plot.bx;
+                            y: plot.by;
+                            width: plot.bw;
+                            height: plot.bh;
+                            viewbox-width: 1000;
+                            viewbox-height: 200;
+                            commands: root.chart-area;
+                            fill: Palette.accent.with-alpha(0.12);
+                        }
+                        Path {
+                            x: plot.bx;
+                            y: plot.by;
+                            width: plot.bw;
+                            height: plot.bh;
+                            viewbox-width: 1000;
+                            viewbox-height: 200;
+                            commands: root.chart-line;
+                            stroke: Palette.accent;
+                            stroke-width: 2.5px;
+                            stroke-line-cap: round;
+                            stroke-line-join: round;
+                            fill: transparent;
+                        }
+                        if root.plug-x >= 0 : Rectangle {
+                            x: plot.bx + plot.bw * root.plug-x / 1000;
+                            y: plot.by;
+                            width: 1px;
+                            height: plot.bh;
+                            for k in 40 : Rectangle {
+                                y: k * 6px;
+                                width: 1px;
+                                height: 3px;
+                                visible: k * 6px < plot.bh;
+                                background: Palette.warn;
+                            }
+                            Text { x: 6px; y: 2px; text: root.vi ? "Cắm sạc" : "Plugged in"; color: Palette.warn; font-size: 11px; }
+                        }
+                        if root.last-y >= 0 : Rectangle {
+                            x: plot.bx + plot.bw - 5px;
+                            y: plot.by + plot.bh * root.last-y / 200 - 5px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: Palette.accent;
+                            border-width: 2px;
+                            border-color: Palette.panel-bg;
+                        }
+                        Text { x: plot.bx; y: plot.height - 14px; text: root.vi ? "-60 phút" : "-60 min"; color: Palette.tile-sub; font-size: 11px; }
+                        Text { x: plot.width - 80px; y: plot.height - 14px; width: 80px; text: root.vi ? "Bây giờ" : "Now"; color: Palette.tile-sub; font-size: 11px; horizontal-alignment: right; }
+                    }
                 }
             }
         }
 
-        for r in root.rows : Rectangle {
-            min-height: 62px;
-            background: Palette.card-bg;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Palette.card-border;
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 10px;
-                padding-bottom: 10px;
-                spacing: 16px;
+        BSection {
+            title: root.vi ? "Công suất" : "Power";
+            hint: root.vi ? "Dương là đang sạc, âm là đang xả" : "Positive is charging, negative is discharging";
+            grid-height: 2 * root.cell + root.gap;
+            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.cell + root.gap; kind: 1; data: root.rows[1]; spark: root.spark; }
+            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: root.cell; data: root.rows[0]; }
+            BTile { x: 2 * (root.cell + root.gap); y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[2]; }
+            BTile { x: 3 * (root.cell + root.gap); y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[3]; }
+        }
+
+        BSection {
+            title: root.vi ? "Dung lượng" : "Capacity";
+            hint: root.vi ? "Đơn vị Wh" : "Unit: Wh";
+            grid-height: 2 * root.cell + root.gap;
+            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: root.cell; data: root.rows[4]; }
+            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.cell + root.gap; kind: 2; data: root.rows[7]; frac: root.health; }
+            BTile { x: 0px; y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[5]; }
+            BTile { x: root.cell + root.gap; y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[6]; }
+        }
+
+        BSection {
+            title: root.vi ? "Thông tin" : "Details";
+            hint: root.vi ? "Ghi nhận từ nhà sản xuất" : "Reported by the manufacturer";
+            grid-height: info-list.preferred-height;
+            info-list := Rectangle {
+                background: Palette.panel-bg;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Palette.tile-border;
+                clip: true;
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
-                    Text { text: r.title; color: Palette.text; font-size: 14px; font-weight: 600; }
-                    Text { text: r.message; color: Palette.subtext; font-size: 12px; wrap: word-wrap; }
+                    for r[i] in root.rows : VerticalLayout {
+                        if i >= 8 : Rectangle {
+                            if i > 8 : Rectangle { y: 0px; height: 1px; background: Palette.tile-border; }
+                            HorizontalLayout {
+                                padding: 14px;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 16px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text { text: r.title; color: Palette.text; font-size: 14px; }
+                                    Text { text: r.message; color: Palette.tile-sub; font-size: 12px; wrap: word-wrap; }
+                                }
+                                Text { text: r.value; color: Palette.text; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; }
+                            }
+                        }
+                    }
                 }
-                Text { text: r.value; color: Palette.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; }
             }
         }
     }
@@ -695,6 +968,16 @@ export component AppWindow inherits Window {
     in property <string> battery-status;
     in property <string> battery-warning;
     in property <[InfoRow]> battery-rows;
+    in property <float> battery-health;
+    in property <string> battery-chart-line;
+    in property <string> battery-chart-area;
+    in property <string> battery-spark;
+    in property <float> battery-plug-x: -1;
+    in property <float> battery-last-y: -1;
+    in property <string> battery-axis-top: "100";
+    in property <string> battery-axis-mid: "85";
+    in property <string> battery-axis-bottom: "70";
+    in property <string> battery-summary;
 
     // Cửa sổ Custom Mode Settings
     in property <[TuneRow]> custom-rows;
@@ -790,6 +1073,16 @@ export component AppWindow inherits Window {
                     status-text: root.battery-status;
                     warning-text: root.battery-warning;
                     rows: root.battery-rows;
+                    health: root.battery-health;
+                    chart-line: root.battery-chart-line;
+                    chart-area: root.battery-chart-area;
+                    spark: root.battery-spark;
+                    plug-x: root.battery-plug-x;
+                    last-y: root.battery-last-y;
+                    axis-top: root.battery-axis-top;
+                    axis-mid: root.battery-axis-mid;
+                    axis-bottom: root.battery-axis-bottom;
+                    summary: root.battery-summary;
                 }
                 if root.page == 2 : SettingsPage {
                     vi: root.vi;

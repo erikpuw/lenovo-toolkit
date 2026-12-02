@@ -9,7 +9,7 @@
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use lenovo_toolkit_core::audio;
 use lenovo_toolkit_core::autorun::{self, AutorunState};
@@ -33,14 +33,15 @@ use lenovo_toolkit_core::wmi_util::Wmi;
 use lenovo_toolkit_core::{ai, energy};
 use lenovo_toolkit::{
     DASH, autorun_label_tr, autorun_options, battery_label_tr, battery_options,
-    battery_status_line, build_battery_rows, custom_cap_tr, explain, hybrid_label_tr,
+    battery_status_line, build_battery_rows, chart_summary, custom_cap_tr, explain, hybrid_label_tr,
     its_label_tr, kbd_label_tr, kbd_options_tr, parse_autorun_label, parse_battery_label,
     parse_hybrid_label, parse_its_label, parse_kbd_label, parse_power_label,
     parse_powersync_label, parse_usb_label, parse_win_power_label, percent, power_label_tr,
-    powersync_label_tr, powersync_options, ram_text, rpm, temp, tr, usb_label_tr, usb_options,
+    powersync_label_tr, powersync_options, ram_text, rpm, split_unit, temp, tr, usb_label_tr, usb_options,
     win_power_label_tr, win_power_options,
 };
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, VecModel};
+use lenovo_toolkit::history::{BatteryHistory, Chart};
 use lenovo_toolkit::tray::{self, TrayEvent};
 
 slint::include_modules!();
@@ -172,6 +173,9 @@ struct Snapshot {
     battery_status: String,
     battery_warning: String,
     battery_rows: Option<BatteryRows>,
+    /// Độ bền pin (0..1) và biểu đồ 60 phút; chỉ có khi `battery_rows` có (trang Pin đọc được driver).
+    battery_health: f32,
+    battery_chart: Option<Chart>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -1036,6 +1040,9 @@ struct Worker {
     device_info_due: bool,
     op_list_cache: Option<Vec<(String, i32)>>,
     rate_tracker: RateTracker,
+    /// Mức pin / công suất 60 phút gần nhất cho biểu đồ trang Pin.
+    history: BatteryHistory,
+    started: Instant,
     its_geek_active: bool,
     visible: bool,
     page: i32,
@@ -1098,6 +1105,8 @@ impl Worker {
             device_info_due: false,
             op_list_cache: None,
             rate_tracker: RateTracker::default(),
+            history: BatteryHistory::default(),
+            started: Instant::now(),
             its_geek_active: false,
             visible: start_visible,
             page: 0,
@@ -1958,6 +1967,10 @@ impl Worker {
         let cpu_util = if self.page == 0 { self.cpu.sample() } else { None };
         let mem = if self.page == 0 { sysstat::memory().ok() } else { None };
         let bat = sysstat::battery().ok();
+        let now = self.started.elapsed().as_secs_f64();
+        if let Some((p, ac)) = bat.and_then(|b| b.percent.map(|p| (p, b.ac_online))) {
+            self.history.push_percent(now, p, ac);
+        }
 
         let (cpu_temp, ec_gpu_temp, pch_temp) = readings.map_or((-1, -1, -1), |x| (x.cpu_temp, x.gpu_temp, x.pch_temp));
         let (cpu_fan, gpu_fan) = readings.map_or((-1, -1), |x| (x.cpu_fan_rpm, x.gpu_fan_rpm));
@@ -2044,6 +2057,7 @@ impl Worker {
         ];
 
         // Trang Battery (page == 1): đọc chi tiết IOCTL từ driver pin Windows + Lenovo EnergyDrv.
+        let mut battery_health = 0.0_f32;
         let (battery_percent, battery_status, battery_warning, battery_rows) = if self.page == 1 {
             match battery::detail(self.dev.as_ref(), &mut self.rate_tracker) {
                 Ok(d) => {
@@ -2062,6 +2076,10 @@ impl Worker {
                             "Đang cắm bộ sạc công suất thấp",
                         ));
                     }
+                    if let Some(rate) = d.rate_mw {
+                        self.history.push_rate(now, rate);
+                    }
+                    battery_health = d.health_percent().map_or(0.0, |h| (h / 100.0).clamp(0.0, 1.0) as f32);
                     (
                         format!("{}%", d.percent),
                         battery_status_line(&d, lang),
@@ -2130,6 +2148,7 @@ impl Worker {
             self.build_device_info()
         });
         self.tick = self.tick.wrapping_add(1);
+        let battery_chart = if battery_rows.is_some() { self.history.chart(now) } else { None };
 
         Snapshot {
             vi: lang == Lang::Vi,
@@ -2146,6 +2165,8 @@ impl Worker {
             battery_status,
             battery_warning,
             battery_rows,
+            battery_health,
+            battery_chart,
         }
     }
 }
@@ -2154,6 +2175,22 @@ impl Worker {
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
+}
+
+/// Đưa biểu đồ pin vào giao diện; `None` (chưa đủ dữ liệu) trả biểu đồ về trạng thái trống.
+fn apply_battery_chart(ui: &AppWindow, chart: Option<&Chart>, vi: bool) {
+    let lang = if vi { Lang::Vi } else { Lang::En };
+    let (line, area, spark) = chart.map_or_else(Default::default, |c| (c.line.clone(), c.area.clone(), c.spark.clone()));
+    ui.set_battery_chart_line(line.into());
+    ui.set_battery_chart_area(area.into());
+    ui.set_battery_spark(spark.into());
+    ui.set_battery_plug_x(chart.and_then(|c| c.plug_x).unwrap_or(-1.0));
+    ui.set_battery_last_y(chart.map_or(-1.0, |c| c.last_y));
+    let axis = chart.map_or([100, 85, 70], |c| c.axis);
+    ui.set_battery_axis_top(axis[0].to_string().into());
+    ui.set_battery_axis_mid(axis[1].to_string().into());
+    ui.set_battery_axis_bottom(axis[2].to_string().into());
+    ui.set_battery_summary(chart.map_or_else(String::new, |c| chart_summary(c.used, c.avg_w, lang)).into());
 }
 
 fn to_items(v: Vec<ItemSnap>) -> ModelRc<Item> {
@@ -2192,19 +2229,25 @@ fn push(ui: &AppWindow, s: Snapshot) {
     ui.set_status(s.status.into());
     ui.set_device_notice(s.notice.into());
     ui.set_ai_enabled(s.ai_enabled);
-    ui.set_battery_percent(s.battery_percent.into());
+    ui.set_battery_percent(s.battery_percent.trim_end_matches('%').into());
     ui.set_battery_status(s.battery_status.into());
     ui.set_battery_warning(s.battery_warning.into());
     if let Some(rows) = s.battery_rows {
         ui.set_battery_rows(model(
             rows.into_iter()
-                .map(|(title, message, value)| InfoRow {
-                    title: title.into(),
-                    message: message.into(),
-                    value: value.into(),
+                .map(|(title, message, value)| {
+                    let (number, unit) = split_unit(&value);
+                    InfoRow {
+                        title: title.into(),
+                        message: message.into(),
+                        value: number.into(),
+                        unit: unit.into(),
+                    }
                 })
                 .collect(),
         ));
+        ui.set_battery_health(s.battery_health);
+        apply_battery_chart(ui, s.battery_chart.as_ref(), s.vi);
     }
     ui.set_sensor_sections(model(
         s.sensor_sections
