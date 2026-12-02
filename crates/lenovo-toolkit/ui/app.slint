@@ -449,7 +449,7 @@ component BTile inherits Rectangle {
             Text { text: root.data.message; color: Palette.tile-sub; font-size: 12px; wrap: word-wrap; }
         }
         if root.kind == 1 : Path {
-            height: (root.width - 28px) / 4;
+            height: 72px;
             viewbox-width: 200;
             viewbox-height: 50;
             commands: root.spark;
@@ -552,9 +552,11 @@ component BatteryPage inherits Flickable {
     in property <string> summary;
 
     // Nội dung rộng tối đa 720px và căn giữa; ô vuông: 4 cột, khoảng cách 8px.
-    property <length> inner: min(root.width - 48px, 720px);
+    property <length> inner: root.width - 48px;
     property <length> cell: (root.inner - 24px) / 4;
     property <length> gap: 8px;
+    // Ô thấp hơn bề rộng để ít khoảng trống; ô lớn gấp đôi cộng khoảng cách.
+    property <length> th: 120px;
     // Khung biểu đồ có đúng tỉ lệ 5:1 của hệ toạ độ đường vẽ (Path giữ nguyên tỉ lệ khung).
     property <length> plot-bw: (root.inner - 8px) * 2 / 3 - 36px - 30px;
     property <length> plot-bh: root.plot-bw / 5;
@@ -701,21 +703,21 @@ component BatteryPage inherits Flickable {
         BSection {
             title: root.vi ? "Công suất" : "Power";
             hint: root.vi ? "Dương là đang sạc, âm là đang xả" : "Positive is charging, negative is discharging";
-            grid-height: 2 * root.cell + root.gap;
-            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.cell + root.gap; kind: 1; data: root.rows[1]; spark: root.spark; }
-            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: root.cell; data: root.rows[0]; }
-            BTile { x: 2 * (root.cell + root.gap); y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[2]; }
-            BTile { x: 3 * (root.cell + root.gap); y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[3]; }
+            grid-height: 2 * root.th + root.gap;
+            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.th + root.gap; kind: 1; data: root.rows[1]; spark: root.spark; }
+            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: root.th; data: root.rows[0]; }
+            BTile { x: 2 * (root.cell + root.gap); y: root.th + root.gap; width: root.cell; height: root.th; data: root.rows[2]; }
+            BTile { x: 3 * (root.cell + root.gap); y: root.th + root.gap; width: root.cell; height: root.th; data: root.rows[3]; }
         }
 
         BSection {
             title: root.vi ? "Dung lượng" : "Capacity";
             hint: root.vi ? "Đơn vị Wh" : "Unit: Wh";
-            grid-height: 2 * root.cell + root.gap;
-            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: root.cell; data: root.rows[4]; }
-            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.cell + root.gap; kind: 2; data: root.rows[7]; frac: root.health; }
-            BTile { x: 0px; y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[5]; }
-            BTile { x: root.cell + root.gap; y: root.cell + root.gap; width: root.cell; height: root.cell; data: root.rows[6]; }
+            grid-height: 2 * root.th + root.gap;
+            BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: root.th; data: root.rows[4]; }
+            BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.th + root.gap; kind: 2; data: root.rows[7]; frac: root.health; }
+            BTile { x: 0px; y: root.th + root.gap; width: root.cell; height: root.th; data: root.rows[5]; }
+            BTile { x: root.cell + root.gap; y: root.th + root.gap; width: root.cell; height: root.th; data: root.rows[6]; }
         }
 
         BSection {
