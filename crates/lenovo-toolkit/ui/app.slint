@@ -19,7 +19,6 @@ global Palette {
     out property <color> bar-track: #3b4049;
     out property <color> bar-fill: #38bdf8;
     out property <color> tile-border: #2e3138;
-    out property <color> tile-hover: #262930;
     out property <color> tile-sub: #9ea5b3;
 }
 
@@ -431,15 +430,11 @@ component BTile inherits Rectangle {
     in property <string> spark;
     in property <float> frac;
 
-    background: ta.has-hover ? Palette.tile-hover : Palette.panel-bg;
+    background: Palette.panel-bg;
     border-radius: 12px;
     border-width: 1px;
     border-color: Palette.tile-border;
-    transform-scale: ta.pressed ? 0.98 : 1.0;
-    animate background { duration: 160ms; easing: ease-out; }
-    animate transform-scale { duration: 160ms; easing: ease-out; }
 
-    ta := TouchArea { }
     VerticalLayout {
         padding: 14px;
         alignment: space-between;
@@ -449,9 +444,9 @@ component BTile inherits Rectangle {
             Text { text: root.data.message; color: Palette.tile-sub; font-size: 12px; wrap: word-wrap; }
         }
         if root.kind == 1 : Path {
-            height: 72px;
-            viewbox-width: 200;
-            viewbox-height: 50;
+            height: (root.width - 28px) / 6.4;
+            viewbox-width: 640;
+            viewbox-height: 100;
             commands: root.spark;
             stroke: Palette.accent;
             stroke-width: 2px;

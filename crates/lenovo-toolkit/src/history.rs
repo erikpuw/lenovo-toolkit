@@ -11,8 +11,8 @@ const MIN_GAP_SECS: f64 = 5.0;
 pub const CHART_W: f32 = 1000.0;
 pub const CHART_H: f32 = 200.0;
 /// Hệ toạ độ đường vẽ công suất trong ô Sạc / xả.
-const SPARK_W: f32 = 200.0;
-const SPARK_H: f32 = 50.0;
+const SPARK_W: f32 = 640.0;
+const SPARK_H: f32 = 100.0;
 
 #[derive(Debug, Clone, Copy)]
 struct Sample {
