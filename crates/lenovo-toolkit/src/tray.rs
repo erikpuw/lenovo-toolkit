@@ -8,7 +8,10 @@ use std::thread;
 
 use lenovo_toolkit_core::power::{self, PowerMode};
 use lenovo_toolkit_core::settings::{self, Lang};
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT,
+    POINT, RECT, SIZE, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen, CreateRoundRectRgn, CreateSolidBrush,
     SetWindowRgn, ExtCreatePen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, Ellipse, Arc, MoveToEx, LineTo,
@@ -22,7 +25,7 @@ use windows::Win32::Graphics::Gdi::{
 use crate::icons::{self, IconKind};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
-use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
@@ -33,23 +36,26 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-    DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos, GetMessageW, GetSystemMetrics, HICON,
-    IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_SHARED, LoadIconW, LoadImageW,
-    MF_DISABLED, MF_OWNERDRAW, MSG, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSCREEN,
-    SM_CXSMICON, SM_CYSCREEN, SM_CYSMICON, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SetForegroundWindow, SetTimer, SystemParametersInfoW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
-    TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_DESTROY, WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM,
-    WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    DestroyWindow, DispatchMessageW, FindWindowW, GetClientRect, GetCursorPos, GetMessageW,
+    GetSystemMetrics, HICON, IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_SHARED, LoadIconW,
+    LoadImageW, MB_ICONINFORMATION, MB_OK, MF_DISABLED, MF_OWNERDRAW, MSG, MessageBoxW,
+    PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSCREEN, SM_CXSMICON, SM_CYSCREEN,
+    SM_CYSMICON, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow,
+    SetTimer, SystemParametersInfoW, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
+    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_DESTROY,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM, WM_NULL, WM_PAINT,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
-use windows::core::{PCSTR, PCWSTR, w};
+use windows::core::{HSTRING, PCSTR, PCWSTR, w};
 
 const WM_TRAYICON: u32 = WM_APP + 1;
 /// Dữ liệu tooltip đã sẵn sàng (worker gửi về luồng khay).
 const WM_TIP_READY: u32 = WM_APP + 2;
 /// Thông báo phím đã sẵn sàng (hiện giữa đáy màn hình, tự tắt sau `TOAST_MS`).
 const WM_TOAST_READY: u32 = WM_APP + 3;
+/// Bản chạy thứ hai gửi sang bản đang chạy để bật cửa sổ hiện có.
+const WM_SHOW_EXISTING: u32 = WM_APP + 4;
 const TRAY_UID: u32 = 1;
 /// Tự đóng tooltip nếu sự kiện rời chuột bị lỡ.
 const TIP_AUTOCLOSE_MS: u32 = 8000;
@@ -720,6 +726,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             show_tip_window(true);
             return LRESULT(0);
         }
+        if msg == WM_SHOW_EXISTING {
+            emit(TrayEvent::Open);
+            return LRESULT(0);
+        }
         if TASKBAR_CREATED_MSG.get().is_some_and(|&m| m != 0 && msg == m) {
             add_tray_icon(hwnd);
             return LRESULT(0);
@@ -795,6 +805,43 @@ mod tests {
         assert_eq!(center_in_rect((0, 40, 1920, 1080), (996, 759)), (462, 180));
         // Màn hình nhỏ hơn cửa sổ: kẹp ở work.top / work.left để không mất thanh tiêu đề
         assert_eq!(center_in_rect((0, 0, 1366, 728), (996, 759)), (185, 0));
+    }
+}
+
+/// Giữ mutex khóa đơn tiến trình trong suốt vòng đời ứng dụng.
+pub struct SingleInstance(HANDLE);
+
+impl Drop for SingleInstance {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Đảm bảo chỉ một tiến trình Lenovo Toolkit chạy cùng lúc.
+/// Nếu đã có bản đang chạy: đánh thức cửa sổ hiện có, hiện thông báo (nếu `notify_if_running`) rồi trả `None`.
+pub fn acquire_single_instance(notify_if_running: bool, lang: Lang) -> Option<SingleInstance> {
+    unsafe {
+        let Ok(handle) = CreateMutexW(None, false, w!("Local\\LenovoToolkit_SingleInstance")) else {
+            return None;
+        };
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = CloseHandle(handle);
+            if notify_if_running {
+                if let Ok(hwnd) = FindWindowW(w!("LenovoToolkitTrayWnd"), w!("LenovoToolkitTray")) {
+                    let _ = PostMessageW(Some(hwnd), WM_SHOW_EXISTING, WPARAM(0), LPARAM(0));
+                }
+                let text = HSTRING::from(match lang {
+                    Lang::Vi => "Lenovo Toolkit đang chạy rồi. Đã mở lại cửa sổ hiện có (hoặc kiểm tra khay hệ thống).",
+                    Lang::En => "Lenovo Toolkit is already running. Showing the existing window (or check the system tray).",
+                });
+                let title = HSTRING::from(crate::app_title());
+                MessageBoxW(None, &text, &title, MB_OK | MB_ICONINFORMATION);
+            }
+            return None;
+        }
+        Some(SingleInstance(handle))
     }
 }
 

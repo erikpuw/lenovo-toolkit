@@ -2362,7 +2362,7 @@ fn center_window(ui: &AppWindow) {
 
 fn schedule_center(ui: &AppWindow) {
     let weak = ui.as_weak();
-    slint::Timer::single_shot(Duration::ZERO, move || {
+    slint::Timer::single_shot(Duration::from_millis(30), move || {
         if let Some(ui) = weak.upgrade() {
             center_window(&ui);
         }
@@ -2511,7 +2511,11 @@ fn run_worker(rx: mpsc::Receiver<Cmd>, tx: mpsc::Sender<Cmd>, ui: slint::Weak<Ap
 
 fn main() -> Result<(), slint::PlatformError> {
     let start_minimized = std::env::args().any(|a| a == "--minimized");
+    let Some(_instance) = tray::acquire_single_instance(!start_minimized, settings::lang()) else {
+        return Ok(());
+    };
     let ui = AppWindow::new()?;
+    ui.window().set_size(slint::LogicalSize::new(980.0, 720.0));
     ui.set_app_title(lenovo_toolkit::app_title().into());
     let (tx, rx) = mpsc::channel::<Cmd>();
 
