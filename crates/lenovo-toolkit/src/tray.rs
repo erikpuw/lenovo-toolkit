@@ -15,15 +15,16 @@ use windows::Win32::Graphics::Gdi::{
     GetStockObject, HALFTONE, HDC, LOGBRUSH, BS_SOLID, NULL_BRUSH, PS_ENDCAP_ROUND, PS_GEOMETRIC, PS_JOIN_ROUND,
     PS_SOLID, SRCCOPY, SetBrushOrgEx, SetStretchBltMode, StretchBlt,
     DEFAULT_CHARSET, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, EndPaint,
-    FillRect, FrameRect, GetDC, GetDeviceCaps, GetTextExtentPoint32W, HGDIOBJ, LOGPIXELSY,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_NULL, ReleaseDC, RoundRect, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT, TextOutW,
+    FillRect, FrameRect, GetDC, GetDeviceCaps, GetMonitorInfoW, GetTextExtentPoint32W, HGDIOBJ, LOGPIXELSY,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_NULL,
+    ReleaseDC, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, TextOutW,
 };
 use crate::icons::{self, IconKind};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
     QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
     SHQueryUserNotificationState,
@@ -31,7 +32,7 @@ use windows::Win32::UI::Shell::{
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
     DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos, GetMessageW, GetSystemMetrics, HICON,
     IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_SHARED, LoadIconW, LoadImageW,
     MF_DISABLED, MF_OWNERDRAW, MSG, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSCREEN,
@@ -807,15 +808,23 @@ pub fn center_in_rect(work: (i32, i32, i32, i32), size: (i32, i32)) -> (i32, i32
 }
 
 /// Tính vị trí vật lý để căn giữa cửa sổ chính trong vùng làm việc màn hình chính (trừ taskbar).
-pub fn centered_window_pos(client_w: u32, client_h: u32) -> Option<(i32, i32)> {
+pub fn centered_window_pos(client_w: u32, client_h: u32, scale_factor: f32) -> Option<(i32, i32)> {
     unsafe {
-        let mut work = RECT::default();
-        let _ = SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&mut work as *mut RECT).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        );
+        let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut work = if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            mi.rcWork
+        } else {
+            RECT::default()
+        };
+        if work.right <= work.left || work.bottom <= work.top {
+            let _ = SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some((&mut work as *mut RECT).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            );
+        }
         if work.right <= work.left || work.bottom <= work.top {
             work = RECT {
                 left: 0,
@@ -827,14 +836,23 @@ pub fn centered_window_pos(client_w: u32, client_h: u32) -> Option<(i32, i32)> {
         if work.right <= work.left || work.bottom <= work.top {
             return None;
         }
-        let dpi = screen_dpi();
+        let dpi: u32 = if client_w > 0 && client_h > 0 && scale_factor > 0.0 {
+            (scale_factor * 96.0).round().max(96.0) as u32
+        } else {
+            let (mut dx, mut dy) = (0u32, 0u32);
+            if GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok() && dx >= 96 {
+                dx
+            } else {
+                screen_dpi().max(96) as u32
+            }
+        };
         let (cw, ch) = if client_w > 0 && client_h > 0 {
             (client_w as i32, client_h as i32)
         } else {
-            (980 * dpi / 96, 720 * dpi / 96)
+            (980 * dpi as i32 / 96, 720 * dpi as i32 / 96)
         };
         let mut rect = RECT { left: 0, top: 0, right: cw, bottom: ch };
-        let _ = AdjustWindowRectEx(&mut rect, WS_OVERLAPPEDWINDOW, false, WINDOW_EX_STYLE(0));
+        let _ = AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, false, WINDOW_EX_STYLE(0), dpi);
         Some(center_in_rect(
             (work.left, work.top, work.right, work.bottom),
             (rect.right - rect.left, rect.bottom - rect.top),

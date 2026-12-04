@@ -2352,25 +2352,29 @@ fn hide_window_to_tray(ui: &AppWindow, tx: &mpsc::Sender<Cmd>) {
     tray::trim_working_set();
 }
 
-static WINDOW_CENTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 fn center_window(ui: &AppWindow) {
-    let sz = ui.window().size();
-    if let Some((x, y)) = tray::centered_window_pos(sz.width, sz.height) {
-        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+    let win = ui.window();
+    let sz = win.size();
+    if let Some((x, y)) = tray::centered_window_pos(sz.width, sz.height, win.scale_factor()) {
+        win.set_position(slint::PhysicalPosition::new(x, y));
     }
 }
 
+fn schedule_center(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        if let Some(ui) = weak.upgrade() {
+            center_window(&ui);
+        }
+    });
+}
+
 fn show_window_from_tray(ui: &AppWindow, tx: &mpsc::Sender<Cmd>) {
-    let first = !WINDOW_CENTERED.swap(true, std::sync::atomic::Ordering::Relaxed);
-    if first {
-        center_window(ui);
-    }
+    center_window(ui);
     let _ = ui.show();
     ui.window().set_minimized(false);
-    if first {
-        center_window(ui);
-    }
+    center_window(ui);
+    schedule_center(ui);
     let _ = tx.send(Cmd::SetVisible(true));
 }
 
@@ -2727,10 +2731,9 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Nếu khởi động thường thì mở cửa sổ; nếu `--minimized` (Autorun) thì ẩn hoàn toàn dưới System Tray.
     if !start_minimized {
-        WINDOW_CENTERED.store(true, std::sync::atomic::Ordering::Relaxed);
         center_window(&ui);
         ui.show()?;
-        center_window(&ui);
+        schedule_center(&ui);
     } else {
         tray::trim_working_set();
     }
