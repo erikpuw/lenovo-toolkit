@@ -31,15 +31,16 @@ use windows::Win32::UI::Shell::{
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+    AdjustWindowRectEx, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
     DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos, GetMessageW, GetSystemMetrics, HICON,
     IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_SHARED, LoadIconW, LoadImageW,
     MF_DISABLED, MF_OWNERDRAW, MSG, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSCREEN,
-    SM_CXSMICON, SM_CYSCREEN, SM_CYSMICON, SetForegroundWindow, SetTimer, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
-    TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
-    WM_DESTROY, WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM, WM_NULL,
-    WM_PAINT, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP, WS_VISIBLE,
+    SM_CXSMICON, SM_CYSCREEN, SM_CYSMICON, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetForegroundWindow, SetTimer, SystemParametersInfoW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
+    TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_APP, WM_DESTROY, WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM,
+    WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{PCSTR, PCWSTR, w};
 
@@ -783,6 +784,61 @@ mod tests {
     fn tooltip_text_roundtrips_through_shared_state() {
         show_tooltip(vec!["a".into(), "b".into()]); // chưa có cửa sổ khay: chỉ lưu nội dung
         assert_eq!(tip_lines(), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn center_in_rect_handles_standard_offset_and_small_screens() {
+        // Màn hình 1920x1080 với taskbar dưới (work area 1920x1040)
+        assert_eq!(center_in_rect((0, 0, 1920, 1040), (996, 759)), (462, 140));
+        // Work area có offset trên/trái (taskbar ở trên)
+        assert_eq!(center_in_rect((0, 40, 1920, 1080), (996, 759)), (462, 180));
+        // Màn hình nhỏ hơn cửa sổ: kẹp ở work.top / work.left để không mất thanh tiêu đề
+        assert_eq!(center_in_rect((0, 0, 1366, 728), (996, 759)), (185, 0));
+    }
+}
+
+/// Tính tọa độ góc trên-trái để căn giữa kích thước `size` trong vùng `work` `(left, top, right, bottom)`.
+pub fn center_in_rect(work: (i32, i32, i32, i32), size: (i32, i32)) -> (i32, i32) {
+    let (left, top, right, bottom) = work;
+    let (w, h) = size;
+    let x = (left + ((right - left) - w) / 2).max(left);
+    let y = (top + ((bottom - top) - h) / 2).max(top);
+    (x, y)
+}
+
+/// Tính vị trí vật lý để căn giữa cửa sổ chính trong vùng làm việc màn hình chính (trừ taskbar).
+pub fn centered_window_pos(client_w: u32, client_h: u32) -> Option<(i32, i32)> {
+    unsafe {
+        let mut work = RECT::default();
+        let _ = SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some((&mut work as *mut RECT).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        if work.right <= work.left || work.bottom <= work.top {
+            work = RECT {
+                left: 0,
+                top: 0,
+                right: GetSystemMetrics(SM_CXSCREEN),
+                bottom: GetSystemMetrics(SM_CYSCREEN),
+            };
+        }
+        if work.right <= work.left || work.bottom <= work.top {
+            return None;
+        }
+        let dpi = screen_dpi();
+        let (cw, ch) = if client_w > 0 && client_h > 0 {
+            (client_w as i32, client_h as i32)
+        } else {
+            (980 * dpi / 96, 720 * dpi / 96)
+        };
+        let mut rect = RECT { left: 0, top: 0, right: cw, bottom: ch };
+        let _ = AdjustWindowRectEx(&mut rect, WS_OVERLAPPEDWINDOW, false, WINDOW_EX_STYLE(0));
+        Some(center_in_rect(
+            (work.left, work.top, work.right, work.bottom),
+            (rect.right - rect.left, rect.bottom - rect.top),
+        ))
     }
 }
 
