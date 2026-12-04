@@ -45,7 +45,7 @@ The group comes from the model name. Gaming-only controls stay hidden on non-gam
 
 | Screenshot | Screenshot |
 |---|---|
-| ![Home](assets/screenshots/home.jpg)<br>**Home**: CPU, GPU, system, power mode, battery and graphics | ![Battery info](assets/screenshots/battery.png)<br>**Battery info**: temperature, charge rate, capacity, health |
+| ![Home](assets/screenshots/home.jpg)<br>**Home**: CPU, GPU, system, power mode, battery and graphics | ![Battery info](assets/screenshots/battery-en.png)<br>**Battery info**: 60-minute chart, charge/discharge rate, temperature, capacity |
 | ![Settings](assets/screenshots/settings.png)<br>**Settings**: language, start with Windows, minimize to tray | ![About this device](assets/screenshots/about.jpg)<br>**About this device**: model, BIOS, motherboard, storage, battery, network adapters |
 
 ## Install

@@ -45,7 +45,7 @@ Nhóm máy được xác định theo tên model. Các lệnh chỉ dùng cho m�
 
 | Ảnh chụp | Ảnh chụp |
 |---|---|
-| ![Trang chính](assets/screenshots/home.jpg)<br>**Trang chính**: CPU, GPU, hệ thống, chế độ nguồn, pin và đồ họa | ![Thông tin pin](assets/screenshots/battery.png)<br>**Thông tin pin**: nhiệt độ, công suất sạc, dung lượng, sức khỏe |
+| ![Trang chính](assets/screenshots/home.jpg)<br>**Trang chính**: CPU, GPU, hệ thống, chế độ nguồn, pin và đồ họa | ![Thông tin pin](assets/screenshots/battery.png)<br>**Thông tin pin**: biểu đồ 60 phút, công suất sạc/xả, nhiệt độ, dung lượng |
 | ![Cài đặt](assets/screenshots/settings.png)<br>**Cài đặt**: ngôn ngữ, khởi động cùng Windows, thu nhỏ xuống khay | ![Về thiết bị](assets/screenshots/about.jpg)<br>**Về thiết bị**: model, BIOS, bo mạch, bộ nhớ, pin, card mạng |
 
 ## Cài đặt
