@@ -1,77 +1,77 @@
 <p align="center">
-  <img src="assets/icon.png" width="112" alt="Biểu tượng Lenovo Toolkit">
+  <img src="assets/icon.png" width="112" alt="Lenovo Toolkit icon">
 </p>
 
 <h1 align="center">Lenovo Toolkit</h1>
 
-<p align="center"><b>Ứng dụng nhỏ cho laptop Lenovo (Legion, LOQ, IdeaPad, Yoga, ThinkBook, ThinkPad) trên Windows.</b></p>
+<p align="center"><b>A small Windows app for Lenovo laptops (Legion, LOQ, IdeaPad, Yoga, ThinkBook, ThinkPad).</b></p>
 
 <p align="center">
-  Chế độ nguồn, quạt và cảm biến, pin, đèn và phím Fn trong một cửa sổ nhẹ nằm ở khay hệ thống.<br>
-  Bản port Rust của LenovoLegionToolkit, giao diện Slint, bộ cài khoảng 6,4 MB, không cần .NET.
+  Power modes, fans and sensors, battery, lights and Fn keys in one light window that lives in the tray.<br>
+  A Rust port of LenovoLegionToolkit with a Slint interface, about 6.4 MB installer, no .NET.
 </p>
 
-<p align="center"><b>Tiếng Việt</b> · <a href="README.en.md">English</a> · <a href="https://github.com/erikpuw/lenovo-toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/erikpuw/lenovo-toolkit?label=B%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t" alt="Bản mới nhất" valign="middle"></a></p>
+<p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="https://github.com/erikpuw/lenovo-toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/erikpuw/lenovo-toolkit?label=Latest" alt="Latest release" valign="middle"></a></p>
 
-> Đây là dự án không chính thức, không liên kết với Lenovo. Ứng dụng ghi xuống firmware qua driver Lenovo và WMI, nên hãy tự chịu rủi ro khi dùng. Chỉ tải bản dựng ở mục [Releases](https://github.com/erikpuw/lenovo-toolkit/releases) của repository này. Ứng dụng chưa ký số, nên lần đầu Windows có thể hiện cảnh báo SmartScreen.
+> This is an unofficial project and is not affiliated with Lenovo. It writes to firmware through the Lenovo drivers and WMI, so use it at your own risk. Download builds only from this repository's [Releases](https://github.com/erikpuw/lenovo-toolkit/releases). The app is not code-signed, so Windows may show a SmartScreen warning the first time.
 
-## Tính năng
+## Features
 
-| Tính năng | Chức năng |
+| Feature | What it does |
 |---|---|
-| Chế độ nguồn | Quiet, Balance, Performance, Extreme và Custom, tùy máy hỗ trợ. Fn+Q dùng được và ứng dụng cập nhật theo. Performance, Extreme và Custom cần cắm sạc, và trên các BIOS có lỗi chuyển chế độ thì ứng dụng đi qua một chế độ trung gian trước, giống bản gốc. Ở Balance, nút bánh răng mở công tắc AI Engine. |
-| Custom mode | Hai cấu hình. Mặc định của Lenovo bị khóa. Cấu hình Custom chỉnh giới hạn firmware theo đúng bước của firmware và cảnh báo khi giá trị rủi ro. Quạt tối đa mặc định tắt và được ghi lại là tắt mỗi lần áp dụng, nên quạt không bị kẹt ở 100%. |
-| Quạt và cảm biến | Nhiệt độ CPU, GPU và PCH, tốc độ quạt, mức dùng CPU, GPU và RAM, phần trăm pin. |
-| Pin | Chế độ sạc (Thường, Nhanh, Bảo vệ pin 80%), sạc pin qua đêm, luôn bật sạc USB. Trang Pin chia thành các ô vuông: mức pin kèm biểu đồ 60 phút gần nhất, công suất sạc và xả, nhiệt độ, dung lượng, độ bền pin, số chu kỳ và ngày tháng. Biểu đồ chỉ giữ dữ liệu từ lúc ứng dụng chạy. |
-| Đồ họa và màn hình | Chế độ hoạt động GPU, trạng thái card rời, công tắc ép xung GPU nếu máy hỗ trợ, tần số quét, overdrive. Fn+R đổi vòng tần số quét. |
-| Phím và đèn | Đèn nền bàn phím, đèn logo và đèn cổng, khóa touchpad, khóa Fn, khóa phím Windows. Fn+F4 tắt mic và Fn+F9 mở ứng dụng. |
-| Thông báo phím | Một dòng ngắn ở đáy màn hình khi đổi chế độ nguồn, Fn lock, camera, mic, touchpad và đèn bàn phím, mỗi loại có icon riêng. Từng loại tắt được trong Cài đặt. Không hiện đè lên game toàn màn hình hay lúc trình chiếu. |
-| Phần mềm Lenovo | Có thể vô hiệu hóa Vantage, Legion Zone, Legion Space và dịch vụ phím nóng Lenovo. Ứng dụng áp dụng lại lựa chọn này mỗi lần khởi động. |
-| Khay hệ thống | Rê chuột hiện chế độ nguồn, CPU, GPU, RAM, quạt và pin. Menu chuột phải đổi chế độ nguồn. Cửa sổ ẩn xuống khay thì ngừng đọc cảm biến và trả lại bộ nhớ. |
-| Tự chạy cùng Windows | Một tác vụ theo lịch lúc đăng nhập mở ứng dụng ẩn dưới khay. |
-| Ngôn ngữ | Tiếng Việt và tiếng Anh. |
+| Power modes | Quiet, Balance, Performance, Extreme and Custom, as far as your laptop supports them. Fn+Q works and the app follows it. Performance, Extreme and Custom need the charger plugged in, and on BIOS versions with known switching bugs the app goes through an intermediate mode first, as the original does. In Balance, the gear button opens the AI Engine switch. |
+| Custom mode | Two presets. The Lenovo default is locked. The Custom preset edits the firmware limits in the firmware's own steps and warns on risky values. Full fan speed is off by default and is written off again on every apply, so the fans are never left at 100%. |
+| Fans and sensors | CPU, GPU and PCH temperature, fan speed, CPU, GPU and RAM usage, battery level. |
+| Battery | Charge mode (Normal, Rapid, Conservation at 80%), overnight charge, always-on USB. The Battery page is a grid of square tiles: charge level with a 60-minute chart, charge and discharge rate, temperature, capacity, health, cycle count and dates. The chart only holds data from the time the app started. |
+| Graphics and display | GPU working mode, discrete GPU status, GPU overclock switch where supported, refresh rate, overdrive. Fn+R cycles the refresh rate. |
+| Keys and lights | Keyboard backlight, logo and port lights, touchpad lock, Fn lock, Windows key lock. Fn+F4 mutes the microphone and Fn+F9 opens the app. |
+| Key notifications | A short message at the bottom of the screen for power mode, Fn lock, camera, microphone, touchpad and keyboard backlight, each with its own icon. Every type can be switched off in Settings. Nothing shows over fullscreen games or presentations. |
+| Lenovo software | Vantage, Legion Zone, Legion Space and the Lenovo hotkey service can be disabled. The app applies the choice again at every start. |
+| Tray | Hover shows power mode, CPU, GPU, RAM, fans and battery. The right-click menu switches power mode. A window hidden in the tray stops reading sensors and gives its memory back. |
+| Autorun | A scheduled task at logon starts the app hidden in the tray. |
+| Languages | English and Vietnamese. |
 
-## Máy được hỗ trợ
+## Supported laptops
 
-| Nhóm | Dòng máy | Trạng thái |
+| Group | Lines | Status |
 |---|---|---|
-| Gaming | Legion, LOQ, IdeaPad Gaming | Đầy đủ các tính năng qua WMI chính hãng và `EnergyDrv`. |
-| Không gaming (ITS) | ThinkBook, IdeaPad, Slim, Yoga, XiaoXin, Motobook, Lenovo V | Đổi chế độ nhiệt/quạt ITS (`Auto`, `Cool`, `Performance`, `Geek` nếu firmware hỗ trợ) qua `EnergyDrv` chính hãng, chế độ sạc pin, sạc qua đêm, USB, đèn phím, khóa Fn và tần số quét màn hình. Nếu firmware không mở DYTC thì tự chuyển sang Windows Power Mode. |
-| ThinkPad | ThinkPad (T, X, P, L, E, Z, X1) | Đổi Windows Power Mode đồng bộ vào `IBMPmDrv` / tản nhiệt Lenovo, bật/tắt ngưỡng sạc pin qua `IBMPmDrv`, tần số quét màn hình và thông tin pin/hệ thống. Chỉ đi qua driver chính hãng Lenovo, không ghi thẳng thanh ghi EC. |
+| Gaming | Legion, LOQ, IdeaPad Gaming | Full feature set through Lenovo WMI and `EnergyDrv`. |
+| Non-gaming (ITS) | ThinkBook, IdeaPad, Slim, Yoga, XiaoXin, Motobook, Lenovo V | ITS thermal and fan modes (`Auto`, `Cool`, `Performance`, and `Geek` when advertised by firmware) through Lenovo's signed `EnergyDrv`, plus battery mode, overnight charge, always-on USB, keyboard backlight, Fn lock and refresh rate. Falls back to Windows Power Mode if DYTC is absent. |
+| ThinkPad | ThinkPad (T, X, P, L, E, Z, X1) | Windows Power Mode synced with Lenovo `IBMPmDrv` / thermal service, battery charge threshold through `IBMPmDrv`, refresh rate and battery/system telemetry. Uses official Lenovo drivers only and never writes raw EC registers. |
 
-Nhóm máy được xác định theo tên model. Các lệnh chỉ dùng cho máy Gaming sẽ tự ẩn trên máy không gaming và ThinkPad.
+The group comes from the model name. Gaming-only controls stay hidden on non-gaming laptops and ThinkPads.
 
-## Ảnh chụp
+## Screenshots
 
-| Ảnh chụp | Ảnh chụp |
+| Screenshot | Screenshot |
 |---|---|
-| ![Trang chính](assets/screenshots/home.jpg)<br>**Trang chính**: CPU, GPU, hệ thống, chế độ nguồn, pin và đồ họa | ![Thông tin pin](assets/screenshots/battery.png)<br>**Thông tin pin**: biểu đồ 60 phút, công suất sạc/xả, nhiệt độ, dung lượng |
-| ![Cài đặt](assets/screenshots/settings.png)<br>**Cài đặt**: ngôn ngữ, khởi động cùng Windows, thu nhỏ xuống khay | ![Về thiết bị](assets/screenshots/about.jpg)<br>**Về thiết bị**: model, BIOS, bo mạch, bộ nhớ, pin, card mạng |
+| ![Home](assets/screenshots/home.jpg)<br>**Home**: CPU, GPU, system, power mode, battery and graphics | ![Battery info](assets/screenshots/battery-en.png)<br>**Battery info**: 60-minute chart, charge/discharge rate, temperature, capacity |
+| ![Settings](assets/screenshots/settings.png)<br>**Settings**: language, start with Windows, minimize to tray | ![About this device](assets/screenshots/about.jpg)<br>**About this device**: model, BIOS, motherboard, storage, battery, network adapters |
 
-## Cài đặt
+## Install
 
-1. Nếu Lenovo Toolkit đang chạy, hãy tắt hẳn ứng dụng (kể cả biểu tượng dưới khay hệ thống) trước khi cài đặt hoặc cập nhật.
-2. Tải `lenovo-toolkit-setup-v<ver>-x64.exe` (khoảng 6,4 MB) ở mục [Releases](https://github.com/erikpuw/lenovo-toolkit/releases) rồi chạy để cài đặt. Bộ cài gồm sẵn bản giao diện và `lenovo-toolkit-cli.exe`, tạo lối tắt Start Menu, Desktop, lịch tự khởi động ẩn cùng Windows và mục gỡ cài đặt trong Settings -> Apps.
-3. Ứng dụng xin quyền quản trị vì phải nói chuyện với driver.
+1. If Lenovo Toolkit is already running, close it completely (including from the system tray) before installing or upgrading.
+2. Download `lenovo-toolkit-setup-v<ver>-x64.exe` (about 6.4 MB) from [Releases](https://github.com/erikpuw/lenovo-toolkit/releases) and run it to install. It bundles both the app and `lenovo-toolkit-cli.exe`, and creates Start Menu and Desktop shortcuts, a hidden logon task and an entry in Settings -> Apps.
+3. The app asks for administrator permission because it talks to the drivers.
 
-## Build từ mã nguồn
+## Build from source
 
-Cần Windows x64, Rust stable mới (edition 2024) và Windows SDK, nơi có `rc.exe`.
+You need Windows x64, a recent stable Rust (edition 2024) and the Windows SDK, which provides `rc.exe`.
 
 ```
 cargo test --workspace
 cargo build --release
 
-# Tạo bản cài đặt đánh số phiên bản vào thư mục dist/
+# Build the versioned installer into dist/
 powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1
 # -> dist/lenovo-toolkit-setup-v<ver>-x64.exe
 ```
 
-Ứng dụng nhúng manifest quyền quản trị, nên chạy `cargo run --release -p lenovo-toolkit` từ terminal đã nâng quyền.
+The app embeds an administrator manifest, so run `cargo run --release -p lenovo-toolkit` from an elevated terminal.
 
-## Dòng lệnh
+## Command line
 
-`lenovo-toolkit-cli` bao phủ phần lớn ứng dụng. Lệnh đọc từ driver pin hoặc registry chạy được với tài khoản thường. Lệnh dùng WMI hoặc ghi xuống phần cứng cần quyền quản trị.
+`lenovo-toolkit-cli` covers most of the app. Commands that read from the battery driver or the registry work as a normal user. The ones that use WMI or write to hardware need administrator rights.
 
 ```
 lenovo-toolkit-cli battery get
@@ -97,27 +97,27 @@ lenovo-toolkit-cli keys
 lenovo-toolkit-cli events
 ```
 
-`threshold` cần key registry `HKLM\SOFTWARE\WOW6432Node\Lenovo\PWRMGRV` do phần mềm Lenovo tạo. Máy không có key này sẽ báo không hỗ trợ.
+`threshold` needs the registry key `HKLM\SOFTWARE\WOW6432Node\Lenovo\PWRMGRV`, which Lenovo's own software creates. Without it the command reports that the laptop is not supported.
 
-## Không có trong bản này
+## Left out
 
-Macro, automation, tải xuống, Spectrum RGB, OSD, kiểm tra cập nhật và tích hợp được bỏ có chủ đích. Còn thiếu:
+Macros, automation, downloads, Spectrum RGB, the OSD, update checks and integrations are not ported, on purpose. Still missing:
 
-- Máy ITS (xem trên).
-- Thông báo cho bộ sạc AC, Caps Lock và Num Lock.
-- Phím Fn+F8 chế độ máy bay và đèn LED trên phím Fn+F4.
-- Dời hoặc đổi cỡ thông báo.
+- ITS laptops (see above).
+- Notifications for the AC adapter, Caps Lock and Num Lock.
+- The Fn+F8 airplane mode key and the LED on the Fn+F4 key.
+- Moving or resizing notifications.
 
-## Cấu trúc dự án
+## Project layout
 
-| Crate | Nội dung |
+| Crate | Contents |
 |---|---|
-| `lenovo-toolkit` | Ứng dụng: giao diện Slint, khay Win32, thông báo phím. |
-| `lenovo-toolkit-core` | Driver (`EnergyDrv`, `IBMPmDrv`), WMI, pin, quạt, đèn, phím, cài đặt. |
-| `lenovo-toolkit-cli` | Dòng lệnh. |
+| `lenovo-toolkit` | The app: Slint interface, Win32 tray, key notifications. |
+| `lenovo-toolkit-core` | Drivers (`EnergyDrv`, `IBMPmDrv`), WMI, battery, fans, lights, keys, settings. |
+| `lenovo-toolkit-cli` | The command line. |
 
-## Ghi công và giấy phép
+## Credits and license
 
-Dự án phát hành theo GNU General Public License v3.0, xem [LICENSE](LICENSE).
+Released under the GNU General Public License v3.0, see [LICENSE](LICENSE).
 
-Ý tưởng và cách nói chuyện với phần cứng Lenovo đến từ [LenovoLegionToolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit) của Bartosz Cichecki, người tạo ra dự án, và từ bản do nhóm [LenovoLegionToolkit-Team](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) tiếp tục phát triển. Cả hai theo GPL-3.0. Bản này do erikpuw viết lại từ đầu bằng Rust và lược bỏ phần lớn tính năng của họ, xin cảm ơn các tác giả.
+The ideas and the way this app talks to Lenovo hardware come from [LenovoLegionToolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit) by Bartosz Cichecki, who created it, and from the version the [LenovoLegionToolkit-Team](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) keeps developing. Both are under GPL-3.0. This version was rewritten in Rust by erikpuw and drops most of their features. Thanks to the authors.
