@@ -22,7 +22,17 @@ global Palette {
     out property <color> tile-sub: #9ea5b3;
 }
 
-// kind: 0 = danh sách chọn, 1 = công tắc, 2 = danh sách chọn + nút bánh răng (AI Engine / Custom Mode),
+// Ngôn ngữ giao diện; `lang` và `fonts` theo thứ tự `Lang::ALL` của lõi, do Rust đặt.
+export global L {
+    in property <int> lang: 1;
+    in property <[string]> fonts;
+    out property <string> font: root.fonts[root.lang];
+    pure public function t(vi: string, en: string, zh: string, ko: string, ja: string, th: string) -> string {
+        root.lang == 0 ? vi : root.lang == 2 ? zh : root.lang == 3 ? ko : root.lang == 4 ? ja : root.lang == 5 ? th : en
+    }
+}
+
+// kind: 0 = danh sách chọn, 1 = công tắc, 2 = danh sách chọn + nút bánh răng (`on`: mở Custom Mode, không thì AI Engine),
 //       3 = nút bấm (`value` là nhãn, `on` là bấm được), 4 = chỉ hiện chữ `value` (mục Thông tin)
 export struct Item { id: string, icon: string, title: string, message: string, hint: string, kind: int, options: [string], value: string, on: bool }
 export struct SensorRow { label: string, value: string, fraction: float }
@@ -123,6 +133,8 @@ component Toggle inherits Rectangle {
 component Dropdown inherits Rectangle {
     in property <[string]> options;
     in property <string> value;
+    // Ô chọn ngôn ngữ: thêm quả cầu, và dấu tích ở ngôn ngữ đang dùng.
+    in property <bool> language;
     callback selected(string);
 
     min-width: 176px;
@@ -136,6 +148,7 @@ component Dropdown inherits Rectangle {
         padding-left: 12px;
         padding-right: 10px;
         spacing: 8px;
+        if root.language : Icon { glyph: "\u{E774}"; font-size: 15px; color: Palette.text; width: 16px; }
         Text { text: root.value; color: Palette.text; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
         Icon { glyph: "\u{E70D}"; font-size: 11px; color: Palette.subtext; width: 14px; }
     }
@@ -152,11 +165,12 @@ component Dropdown inherits Rectangle {
             border-color: Palette.divider;
             VerticalLayout {
                 padding: 4px;
-                for o in root.options : Rectangle {
+                for o[i] in root.options : Rectangle {
                     height: 34px;
                     border-radius: 4px;
-                    background: t.has-hover ? Palette.control-hover : transparent;
-                    Text { x: 12px; text: o; color: Palette.text; font-size: 13px; vertical-alignment: center; }
+                    background: t.has-hover || (root.language && o == root.value) ? Palette.control-hover : transparent;
+                    if root.language && o == root.value : Icon { glyph: "\u{E73E}"; x: parent.width - 28px; width: 16px; font-size: 13px; color: Palette.text; }
+                    Text { x: 12px; text: o; color: Palette.text; font-size: 13px; font-family: root.language ? L.fonts[i] : L.font; vertical-alignment: center; }
                     t := TouchArea { clicked => { root.selected(o); } }
                 }
             }
@@ -265,6 +279,7 @@ component Group inherits VerticalLayout {
             if item.kind == 0 || item.kind == 2 : Dropdown {
                 options: item.options;
                 value: item.value;
+                language: item.id == "lang";
                 selected(v) => { root.combo(item.id, v); }
             }
             if item.kind == 3 : CardButton {
@@ -350,7 +365,6 @@ component UnifiedSensorBar inherits Rectangle {
 }
 
 component DashboardPage inherits Flickable {
-    in property <bool> vi;
     // Thông báo thiết bị chưa được hỗ trợ (ITS); rỗng với máy Legion/LOQ.
     in property <string> notice;
     in property <[SectionData]> sensor-sections;
@@ -386,7 +400,7 @@ component DashboardPage inherits Flickable {
 
         // 2. Nhóm Power ở trên
         Group {
-            title: root.vi ? "Nguồn điện & Hiệu năng" : "Power";
+            title: L.t("Nguồn điện & Hiệu năng", "Power", "电源与性能", "전원 및 성능", "電源とパフォーマンス", "พลังงานและประสิทธิภาพ");
             items: root.power-items;
             combo(i, v) => { root.combo(i, v); }
             toggle(i, o) => { root.toggle(i, o); }
@@ -395,7 +409,7 @@ component DashboardPage inherits Flickable {
 
         // 3. Nhóm Graphics (nếu máy hỗ trợ)
         if root.graphics-items.length > 0 : Group {
-            title: root.vi ? "Đồ họa" : "Graphics";
+            title: L.t("Đồ họa", "Graphics", "显卡", "그래픽", "グラフィックス", "กราฟิก");
             items: root.graphics-items;
             combo(i, v) => { root.combo(i, v); }
             toggle(i, o) => { root.toggle(i, o); }
@@ -404,7 +418,7 @@ component DashboardPage inherits Flickable {
 
         // 4. Nhóm Display (nếu máy hỗ trợ)
         if root.display-items.length > 0 : Group {
-            title: root.vi ? "Màn hình" : "Display";
+            title: L.t("Màn hình", "Display", "显示", "디스플레이", "ディスプレイ", "จอภาพ");
             items: root.display-items;
             combo(i, v) => { root.combo(i, v); }
             toggle(i, o) => { root.toggle(i, o); }
@@ -413,7 +427,7 @@ component DashboardPage inherits Flickable {
 
         // 5. Nhóm Other đi xuống nằm dưới Power/Graphics/Display
         if root.other-items.length > 0 : Group {
-            title: root.vi ? "Khác" : "Other";
+            title: L.t("Khác", "Other", "其他", "기타", "その他", "อื่น ๆ");
             items: root.other-items;
             combo(i, v) => { root.combo(i, v); }
             toggle(i, o) => { root.toggle(i, o); }
@@ -530,7 +544,6 @@ component BSection inherits VerticalLayout {
 }
 
 component BatteryPage inherits Flickable {
-    in property <bool> vi;
     in property <string> percent-text;
     in property <string> status-text;
     in property <string> warning-text;
@@ -565,7 +578,7 @@ component BatteryPage inherits Flickable {
         padding-bottom: 24px;
         alignment: start;
 
-        Text { text: root.vi ? "Thông tin Pin" : "Battery"; color: Palette.text; font-size: 22px; font-weight: 600; }
+        Text { text: L.t("Thông tin Pin", "Battery", "电池信息", "배터리 정보", "バッテリー情報", "ข้อมูลแบตเตอรี่"); color: Palette.text; font-size: 22px; font-weight: 600; }
         Rectangle { height: 16px; }
 
         // Khối đầu trang: mức pin hiện tại + biểu đồ 60 phút.
@@ -616,7 +629,7 @@ component BatteryPage inherits Flickable {
                     padding: 18px;
                     spacing: 8px;
                     HorizontalLayout {
-                        Text { text: root.vi ? "60 phút qua" : "Last 60 minutes"; color: Palette.tile-sub; font-size: 12px; }
+                        Text { text: L.t("60 phút qua", "Last 60 minutes", "最近 60 分钟", "최근 60분", "過去 60 分", "60 นาทีที่ผ่านมา"); color: Palette.tile-sub; font-size: 12px; }
                         Text { text: root.summary; color: Palette.tile-sub; font-size: 12px; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
                     }
                     plot := Rectangle {
@@ -676,7 +689,7 @@ component BatteryPage inherits Flickable {
                                 visible: k * 6px < plot.bh;
                                 background: Palette.warn;
                             }
-                            Text { x: 6px; y: 2px; text: root.vi ? "Cắm sạc" : "Plugged in"; color: Palette.warn; font-size: 11px; }
+                            Text { x: 6px; y: 2px; text: L.t("Cắm sạc", "Plugged in", "接通电源", "전원 연결", "電源接続", "เสียบปลั๊ก"); color: Palette.warn; font-size: 11px; }
                         }
                         if root.last-y >= 0 : Rectangle {
                             x: plot.bx + plot.bw - 5px;
@@ -688,16 +701,16 @@ component BatteryPage inherits Flickable {
                             border-width: 2px;
                             border-color: Palette.panel-bg;
                         }
-                        Text { x: plot.bx; y: plot.height - 14px; text: root.vi ? "-60 phút" : "-60 min"; color: Palette.tile-sub; font-size: 11px; }
-                        Text { x: plot.width - 80px; y: plot.height - 14px; width: 80px; text: root.vi ? "Bây giờ" : "Now"; color: Palette.tile-sub; font-size: 11px; horizontal-alignment: right; }
+                        Text { x: plot.bx; y: plot.height - 14px; text: L.t("-60 phút", "-60 min", "-60 分钟", "-60분", "-60 分", "-60 นาที"); color: Palette.tile-sub; font-size: 11px; }
+                        Text { x: plot.width - 80px; y: plot.height - 14px; width: 80px; text: L.t("Bây giờ", "Now", "现在", "지금", "現在", "ตอนนี้"); color: Palette.tile-sub; font-size: 11px; horizontal-alignment: right; }
                     }
                 }
             }
         }
 
         BSection {
-            title: root.vi ? "Công suất" : "Power";
-            hint: root.vi ? "Dương là đang sạc, âm là đang xả" : "Positive is charging, negative is discharging";
+            title: L.t("Công suất", "Power", "功率", "전력", "電力", "กำลังไฟ");
+            hint: L.t("Dương là đang sạc, âm là đang xả", "Positive is charging, negative is discharging", "正值为充电，负值为放电", "양수는 충전, 음수는 방전", "プラスは充電、マイナスは放電", "ค่าบวกคือชาร์จ ค่าลบคือคายประจุ");
             grid-height: 2 * root.th + root.gap;
             BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.th + root.gap; kind: 1; data: root.rows[1]; spark: root.spark; }
             BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: root.th; data: root.rows[0]; }
@@ -706,8 +719,8 @@ component BatteryPage inherits Flickable {
         }
 
         BSection {
-            title: root.vi ? "Dung lượng" : "Capacity";
-            hint: root.vi ? "Đơn vị Wh" : "Unit: Wh";
+            title: L.t("Dung lượng", "Capacity", "容量", "용량", "容量", "ความจุ");
+            hint: L.t("Đơn vị Wh", "Unit: Wh", "单位：Wh", "단위: Wh", "単位: Wh", "หน่วย: Wh");
             grid-height: 2 * root.th + root.gap;
             BTile { x: 0px; y: 0px; width: 2 * root.cell + root.gap; height: root.th; data: root.rows[4]; }
             BTile { x: 2 * (root.cell + root.gap); y: 0px; width: 2 * root.cell + root.gap; height: 2 * root.th + root.gap; kind: 2; data: root.rows[7]; frac: root.health; }
@@ -716,8 +729,8 @@ component BatteryPage inherits Flickable {
         }
 
         BSection {
-            title: root.vi ? "Thông tin" : "Details";
-            hint: root.vi ? "Ghi nhận từ nhà sản xuất" : "Reported by the manufacturer";
+            title: L.t("Thông tin", "Details", "详细信息", "세부 정보", "詳細", "รายละเอียด");
+            hint: L.t("Ghi nhận từ nhà sản xuất", "Reported by the manufacturer", "由制造商提供", "제조업체 제공 정보", "メーカー提供の情報", "ข้อมูลจากผู้ผลิต");
             grid-height: info-list.preferred-height;
             info-list := Rectangle {
                 background: Palette.panel-bg;
@@ -846,7 +859,6 @@ component SubNavItem inherits Rectangle {
 }
 
 component SettingsPage inherits Rectangle {
-    in property <bool> vi;
     in-out property <int> section: 0;
     in property <[Item]> app-items;
     in property <[Item]> power-items;
@@ -863,7 +875,7 @@ component SettingsPage inherits Rectangle {
         alignment: start;
 
         Text {
-            text: root.vi ? "Cài đặt" : "Settings";
+            text: L.t("Cài đặt", "Settings", "设置", "설정", "設定", "การตั้งค่า");
             color: Palette.text;
             font-size: 24px;
             font-weight: 700;
@@ -877,12 +889,12 @@ component SettingsPage inherits Rectangle {
                 width: 220px;
                 spacing: 6px;
                 alignment: start;
-                SubNavItem { glyph: "\u{E8A1}"; label: root.vi ? "Hành vi ứng dụng" : "App Behavior"; selected: root.section == 0; clicked => { root.section = 0; } }
-                SubNavItem { glyph: "\u{E83E}"; label: root.vi ? "Nguồn điện" : "Power"; selected: root.section == 1; clicked => { root.section = 1; } }
-                SubNavItem { glyph: "\u{E765}"; label: root.vi ? "Phím tắt (Smart Keys)" : "Smart Keys"; selected: root.section == 2; clicked => { root.section = 2; } }
-                SubNavItem { glyph: "\u{EA18}"; label: root.vi ? "Kiểm soát phần mềm" : "Software Control"; selected: root.section == 3; clicked => { root.section = 3; } }
-                SubNavItem { glyph: "\u{EA8F}"; label: root.vi ? "Thông báo" : "Notifications"; selected: root.section == 4; clicked => { root.section = 4; } }
-                SubNavItem { glyph: "\u{E946}"; label: root.vi ? "Thông tin" : "About"; selected: root.section == 5; clicked => { root.section = 5; } }
+                SubNavItem { glyph: "\u{E8A1}"; label: L.t("Hành vi ứng dụng", "App Behavior", "应用行为", "앱 동작", "アプリの動作", "การทำงานของแอป"); selected: root.section == 0; clicked => { root.section = 0; } }
+                SubNavItem { glyph: "\u{E83E}"; label: L.t("Nguồn điện", "Power", "电源", "전원", "電源", "พลังงาน"); selected: root.section == 1; clicked => { root.section = 1; } }
+                SubNavItem { glyph: "\u{E765}"; label: L.t("Phím tắt (Smart Keys)", "Smart Keys", "快捷键", "스마트 키", "スマートキー", "ปุ่มลัด"); selected: root.section == 2; clicked => { root.section = 2; } }
+                SubNavItem { glyph: "\u{EA18}"; label: L.t("Kiểm soát phần mềm", "Software Control", "软件控制", "소프트웨어 제어", "ソフトウェア制御", "ควบคุมซอฟต์แวร์"); selected: root.section == 3; clicked => { root.section = 3; } }
+                SubNavItem { glyph: "\u{EA8F}"; label: L.t("Thông báo", "Notifications", "通知", "알림", "通知", "การแจ้งเตือน"); selected: root.section == 4; clicked => { root.section = 4; } }
+                SubNavItem { glyph: "\u{E946}"; label: L.t("Thông tin", "About", "关于", "정보", "バージョン情報", "เกี่ยวกับ"); selected: root.section == 5; clicked => { root.section = 5; } }
             }
             Flickable {
                 horizontal-stretch: 1;
@@ -940,9 +952,9 @@ export component AppWindow inherits Window {
     min-width: 780px;
     min-height: 540px;
     background: Palette.window-bg;
+    default-font-family: L.font;
 
     in-out property <int> page: 0;
-    in property <bool> vi: false;
     in property <string> model-name;
     in property <string> status;
     in property <string> device-notice;
@@ -1008,11 +1020,11 @@ export component AppWindow inherits Window {
             spacing: 6px;
             VerticalLayout {
                 alignment: center;
-                IconTab { glyph: "\u{E80F}"; label: root.vi ? "Trang chủ" : "Dashboard"; selected: root.page == 0; clicked => { root.page = 0; root.page-changed(0); } }
+                IconTab { glyph: "\u{E80F}"; label: L.t("Trang chủ", "Dashboard", "主页", "홈", "ホーム", "หน้าหลัก"); selected: root.page == 0; clicked => { root.page = 0; root.page-changed(0); } }
             }
             VerticalLayout {
                 alignment: center;
-                IconTab { glyph: "\u{E83F}"; label: root.vi ? "Pin" : "Battery"; selected: root.page == 1; clicked => { root.page = 1; root.page-changed(1); } }
+                IconTab { glyph: "\u{E83F}"; label: L.t("Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"); selected: root.page == 1; clicked => { root.page = 1; root.page-changed(1); } }
             }
             Text { text: root.status; color: Palette.subtext; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             VerticalLayout {
@@ -1036,7 +1048,7 @@ export component AppWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center;
-                IconTab { glyph: "\u{E713}"; label: root.vi ? "Cài đặt" : "Settings"; selected: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
+                IconTab { glyph: "\u{E713}"; label: L.t("Cài đặt", "Settings", "设置", "설정", "設定", "การตั้งค่า"); selected: root.page == 2; clicked => { root.page = 2; root.page-changed(2); } }
             }
         }
 
@@ -1046,7 +1058,6 @@ export component AppWindow inherits Window {
                 background: Palette.panel-bg;
 
                 if root.page == 0 : DashboardPage {
-                    vi: root.vi;
                     notice: root.device-notice;
                     sensor-sections: root.sensor-sections;
                     power-items: root.power-items;
@@ -1056,7 +1067,7 @@ export component AppWindow inherits Window {
                     combo(i, v) => { root.combo(i, v); }
                     toggle(i, o) => { root.toggle(i, o); }
                     gear => {
-                        if root.power-items[0].value == "Custom" || root.power-items[0].value == "Tùy chỉnh (Custom)" {
+                        if root.power-items[0].on {
                             root.custom-open();
                             custom-popup.show();
                         } else {
@@ -1065,7 +1076,6 @@ export component AppWindow inherits Window {
                     }
                 }
                 if root.page == 1 : BatteryPage {
-                    vi: root.vi;
                     percent-text: root.battery-percent;
                     status-text: root.battery-status;
                     warning-text: root.battery-warning;
@@ -1082,7 +1092,6 @@ export component AppWindow inherits Window {
                     summary: root.battery-summary;
                 }
                 if root.page == 2 : SettingsPage {
-                    vi: root.vi;
                     app-items: root.settings-app-items;
                     power-items: root.settings-power-items;
                     smartkey-items: root.settings-smartkey-items;
@@ -1113,8 +1122,8 @@ export component AppWindow inherits Window {
                 spacing: 12px;
 
                 HorizontalLayout {
-                    Text { text: root.vi ? "Cài đặt chế độ Tùy chỉnh (Custom Mode)" : "Custom Mode Settings"; color: Palette.text; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                    ActionButton { label: root.vi ? "Đóng" : "Done"; clicked => { custom-popup.close(); } }
+                    Text { text: L.t("Cài đặt chế độ Tùy chỉnh (Custom Mode)", "Custom Mode Settings", "自定义模式设置", "사용자 지정 모드 설정", "カスタムモードの設定", "ตั้งค่าโหมดกำหนดเอง"); color: Palette.text; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                    ActionButton { label: L.t("Đóng", "Done", "完成", "완료", "完了", "เสร็จสิ้น"); clicked => { custom-popup.close(); } }
                 }
 
                 Rectangle {
@@ -1124,8 +1133,8 @@ export component AppWindow inherits Window {
                         padding: 12px;
                         Text {
                             text: root.custom-locked
-                                ? (root.vi ? "Đây là thông số xuất xưởng mặc định của Lenovo cho chế độ Custom (đã khóa). Chọn Custom nếu muốn tự chỉnh." : "These are Lenovo's factory values for Custom mode. They are locked. Select Custom to change them.")
-                                : (root.vi ? "Chế độ Custom cho phép can thiệp giới hạn điện năng và quạt. Chỉnh sai có thể gây mất ổn định hoặc quá nhiệt." : "Custom Mode grants access to critical system parameters such as power limits and fan curves. Misconfiguration can lead to severe system instability, thermal throttling, or permanent hardware damage. Modifications made here may void your manufacturer warranty.");
+                                ? (L.t("Đây là thông số xuất xưởng mặc định của Lenovo cho chế độ Custom (đã khóa). Chọn Custom nếu muốn tự chỉnh.", "These are Lenovo's factory values for Custom mode. They are locked. Select Custom to change them.", "这些是 Lenovo 为自定义模式设定的出厂值，已锁定。如需修改，请选择“自定义”。", "Lenovo가 사용자 지정 모드에 정한 출고 기본값이며 잠겨 있습니다. 값을 바꾸려면 사용자 지정을 선택하세요.", "カスタムモードの Lenovo 出荷時の値です。ロックされています。変更するには「カスタム」を選択してください。", "ค่าเหล่านี้เป็นค่าจากโรงงานของ Lenovo สำหรับโหมดกำหนดเองและถูกล็อกไว้ หากต้องการแก้ไขให้เลือก \"กำหนดเอง\""))
+                                : (L.t("Chế độ Custom cho phép can thiệp giới hạn điện năng và quạt. Chỉnh sai có thể gây mất ổn định hoặc quá nhiệt.", "Custom Mode grants access to critical system parameters such as power limits and fan curves. Misconfiguration can lead to severe system instability, thermal throttling, or permanent hardware damage. Modifications made here may void your manufacturer warranty.", "自定义模式可修改功率限制和风扇曲线等关键系统参数。设置不当可能导致系统严重不稳定、过热降频，甚至永久损坏硬件。在此所做的更改可能使制造商保修失效。", "사용자 지정 모드에서는 전력 제한과 팬 곡선 같은 중요한 시스템 값을 바꿀 수 있습니다. 잘못 설정하면 시스템이 심하게 불안정해지거나 과열로 성능이 떨어지고 하드웨어가 영구적으로 손상될 수 있습니다. 여기서 값을 바꾸면 제조업체 보증이 무효가 될 수 있습니다.", "カスタムモードでは、電力制限やファンカーブなどの重要な値を変更できます。設定を誤ると、動作が著しく不安定になったり、過熱で性能が低下したり、ハードウェアが恒久的に損傷するおそれがあります。ここでの変更によりメーカー保証が無効になる場合があります。", "โหมดกำหนดเองใช้แก้ค่าสำคัญของระบบ เช่น ขีดจำกัดกำลังไฟและกราฟพัดลม การตั้งค่าผิดอาจทำให้ระบบไม่เสถียรอย่างมาก ร้อนจนลดความเร็ว หรือฮาร์ดแวร์เสียหายถาวร การแก้ไขที่นี่อาจทำให้การรับประกันจากผู้ผลิตสิ้นสุดลง"));
                             color: root.custom-locked ? #7be0a0 : Palette.warn;
                             font-size: 12px;
                             wrap: word-wrap;
@@ -1135,8 +1144,8 @@ export component AppWindow inherits Window {
 
                 HorizontalLayout {
                     spacing: 10px;
-                    ActionButton { label: root.vi ? "Mặc định Lenovo (khuyên dùng)" : "Lenovo default (recommended)"; primary: root.custom-locked; clicked => { root.custom-select("Lenovo default (recommended)"); } }
-                    ActionButton { label: root.vi ? "Tùy chỉnh (Custom)" : "Custom"; primary: !root.custom-locked; clicked => { root.custom-select("Custom"); } }
+                    ActionButton { label: L.t("Mặc định Lenovo (khuyên dùng)", "Lenovo default (recommended)", "Lenovo 默认（推荐）", "Lenovo 기본값(권장)", "Lenovo 既定 (推奨)", "ค่าเริ่มต้นของ Lenovo (แนะนำ)"); primary: root.custom-locked; clicked => { root.custom-select("Lenovo default (recommended)"); } }
+                    ActionButton { label: L.t("Tùy chỉnh (Custom)", "Custom", "自定义", "사용자 지정", "カスタム", "กำหนดเอง"); primary: !root.custom-locked; clicked => { root.custom-select("Custom"); } }
                 }
 
                 Flickable {
@@ -1161,9 +1170,9 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     horizontal-stretch: 1;
                                     spacing: 3px;
-                                    Text { text: root.vi ? "Tốc độ quạt tối đa (100%)" : "Maximum fan speed"; color: Palette.text; font-size: 14px; font-weight: 600; }
-                                    Text { text: root.vi ? "Bỏ qua biểu đồ nhiệt và ép cả hai quạt chạy liên tục ở tốc độ tối đa." : "Bypass all sensor-based fan curves and force both fans to run continuously at their maximum rated RPM."; color: Palette.subtext; font-size: 12px; wrap: word-wrap; }
-                                    Text { text: root.vi ? "Chạy 100% trong thời gian dài gây ồn và giảm tuổi thọ quạt." : "Prolonged operation at maximum speed increases fan wear and acoustic noise. Do not leave the fans at 100% for long periods."; color: Palette.warn; font-size: 12px; wrap: word-wrap; }
+                                    Text { text: L.t("Tốc độ quạt tối đa (100%)", "Maximum fan speed", "风扇最高转速", "팬 최대 속도", "ファン最大速度", "ความเร็วพัดลมสูงสุด"); color: Palette.text; font-size: 14px; font-weight: 600; }
+                                    Text { text: L.t("Bỏ qua biểu đồ nhiệt và ép cả hai quạt chạy liên tục ở tốc độ tối đa.", "Bypass all sensor-based fan curves and force both fans to run continuously at their maximum rated RPM.", "忽略所有基于温度的风扇曲线，强制两个风扇持续以最高转速运行。", "센서 기반 팬 곡선을 모두 무시하고 두 팬을 계속 최대 속도로 돌립니다.", "センサーに基づくファンカーブをすべて無視し、両方のファンを常に最高回転数で動かします。", "ไม่ใช้กราฟพัดลมตามเซ็นเซอร์ และบังคับให้พัดลมทั้งสองตัวหมุนเต็มความเร็วตลอดเวลา"); color: Palette.subtext; font-size: 12px; wrap: word-wrap; }
+                                    Text { text: L.t("Chạy 100% trong thời gian dài gây ồn và giảm tuổi thọ quạt.", "Prolonged operation at maximum speed increases fan wear and acoustic noise. Do not leave the fans at 100% for long periods.", "长时间以最高转速运行会加剧风扇磨损和噪音。请勿让风扇长时间保持 100%。", "최대 속도로 오래 돌리면 팬 마모와 소음이 커집니다. 팬을 100%로 오래 두지 마세요.", "最高速度で長時間動かすとファンの摩耗と騒音が増えます。100% のまま長時間使用しないでください。", "การหมุนเต็มความเร็วนาน ๆ ทำให้พัดลมสึกหรอและเสียงดังขึ้น อย่าเปิดพัดลมไว้ที่ 100% เป็นเวลานาน"); color: Palette.warn; font-size: 12px; wrap: word-wrap; }
                                 }
                                 VerticalLayout {
                                     alignment: center;
@@ -1179,8 +1188,8 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: end;
-                    ActionButton { label: root.vi ? "Khôi phục mặc định Lenovo" : "Reset to Lenovo default"; clicked => { root.custom-reset(); } }
-                    ActionButton { label: root.vi ? "Áp dụng" : "Apply"; primary: true; clicked => { root.custom-apply(); } }
+                    ActionButton { label: L.t("Khôi phục mặc định Lenovo", "Reset to Lenovo default", "恢复 Lenovo 默认值", "Lenovo 기본값으로 복원", "Lenovo 既定に戻す", "คืนค่าเริ่มต้นของ Lenovo"); clicked => { root.custom-reset(); } }
+                    ActionButton { label: L.t("Áp dụng", "Apply", "应用", "적용", "適用", "ใช้"); primary: true; clicked => { root.custom-apply(); } }
                 }
             }
         }
@@ -1199,14 +1208,14 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 20px;
                 spacing: 14px;
-                Text { text: root.vi ? "Cài đặt chế độ Cân bằng (Balance)" : "Balance mode settings"; color: Palette.text; font-size: 17px; font-weight: 600; }
+                Text { text: L.t("Cài đặt chế độ Cân bằng (Balance)", "Balance mode settings", "均衡模式设置", "균형 모드 설정", "バランスモードの設定", "ตั้งค่าโหมดสมดุล"); color: Palette.text; font-size: 17px; font-weight: 600; }
                 HorizontalLayout {
                     spacing: 12px;
                     Text { text: "AI Engine"; color: Palette.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
                     Toggle { checked: root.ai-enabled; toggled(on) => { root.set-ai(on); } }
                 }
                 Text {
-                    text: root.vi ? "Khi bật, firmware tự động tối ưu công suất khi đang cắm sạc, ở chế độ Balance và có game đang chạy." : "When enabled, the firmware tunes performance while plugged in, in Balance mode, and a game is running.";
+                    text: L.t("Khi bật, firmware tự động tối ưu công suất khi đang cắm sạc, ở chế độ Balance và có game đang chạy.", "When enabled, the firmware tunes performance while plugged in, in Balance mode, and a game is running.", "启用后，在接通电源、处于均衡模式且正在运行游戏时，固件会自动优化性能。", "켜면 전원 연결 상태에서 균형 모드로 게임을 실행할 때 펌웨어가 성능을 조정합니다.", "オンにすると、電源接続中にバランスモードでゲームを実行しているとき、ファームウェアが性能を調整します。", "เมื่อเปิด เฟิร์มแวร์จะปรับประสิทธิภาพให้ขณะเสียบปลั๊ก ใช้โหมดสมดุล และกำลังเล่นเกม");
                     color: Palette.subtext;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -1237,14 +1246,14 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     Icon { glyph: "\u{E7F8}"; font-size: 18px; color: Palette.accent; width: 22px; }
                     Text {
-                        text: root.vi ? "Về thiết bị của bạn" : "About your device";
+                        text: L.t("Về thiết bị của bạn", "About your device", "关于您的设备", "내 장치 정보", "お使いのデバイスについて", "เกี่ยวกับอุปกรณ์ของคุณ");
                         color: Palette.text;
                         font-size: 18px;
                         font-weight: 700;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    ActionButton { label: root.vi ? "Đóng" : "Close"; clicked => { device-info-popup.close(); } }
+                    ActionButton { label: L.t("Đóng", "Close", "关闭", "닫기", "閉じる", "ปิด"); clicked => { device-info-popup.close(); } }
                 }
 
                 Rectangle {
@@ -1288,7 +1297,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 3px;
                                     alignment: center;
-                                    Text { text: root.vi ? "Mẫu (Model)" : "Model"; color: Palette.subtext; font-size: 11px; }
+                                    Text { text: L.t("Mẫu (Model)", "Model", "型号", "모델", "モデル", "รุ่น"); color: Palette.subtext; font-size: 11px; }
                                     Text { text: root.device-info.model; color: Palette.text; font-size: 13px; font-weight: 600; }
                                 }
 
@@ -1297,7 +1306,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 3px;
                                     alignment: center;
-                                    Text { text: root.vi ? "Loại máy (MTM)" : "Machine Type"; color: Palette.subtext; font-size: 11px; }
+                                    Text { text: L.t("Loại máy (MTM)", "Machine Type", "机器类型 (MTM)", "제품 유형(MTM)", "マシンタイプ (MTM)", "ประเภทเครื่อง (MTM)"); color: Palette.subtext; font-size: 11px; }
                                     Text { text: root.device-info.mtm; color: Palette.text; font-size: 13px; font-weight: 600; }
                                 }
 
@@ -1315,7 +1324,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 3px;
                                     alignment: center;
-                                    Text { text: root.vi ? "Số sê-ri (S/N)" : "Serial Number"; color: Palette.subtext; font-size: 11px; }
+                                    Text { text: L.t("Số sê-ri (S/N)", "Serial Number", "序列号 (S/N)", "일련 번호(S/N)", "シリアル番号 (S/N)", "หมายเลขซีเรียล (S/N)"); color: Palette.subtext; font-size: 11px; }
                                     HorizontalLayout {
                                         spacing: 8px;
                                         Text {
@@ -1362,7 +1371,7 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{E950}"; font-size: 15px; color: Palette.accent; width: 18px; }
-                                            Text { text: root.vi ? "Vi xử lý & Bo mạch chủ" : "Processor & Motherboard"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: L.t("Vi xử lý & Bo mạch chủ", "Processor & Motherboard", "处理器与主板", "프로세서 및 메인보드", "プロセッサとマザーボード", "โปรเซสเซอร์และเมนบอร์ด"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
                                             spacing: 10px;
@@ -1372,7 +1381,7 @@ export component AppWindow inherits Window {
                                         Rectangle { height: 1px; background: Palette.divider; }
                                         HorizontalLayout {
                                             spacing: 10px;
-                                            Text { text: root.vi ? "Bo mạch chủ:" : "Motherboard:"; color: Palette.subtext; font-size: 12px; }
+                                            Text { text: L.t("Bo mạch chủ:", "Motherboard:", "主板：", "메인보드:", "マザーボード:", "เมนบอร์ด:"); color: Palette.subtext; font-size: 12px; }
                                             Text { text: root.device-info.mb-vendor + "  " + root.device-info.mb-name; color: Palette.text; font-size: 12px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: right; }
                                         }
                                     }
@@ -1390,7 +1399,7 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{E7F4}"; font-size: 15px; color: #4ade80; width: 18px; }
-                                            Text { text: root.vi ? "Đồ họa & Màn hình" : "Graphics & Display"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: L.t("Đồ họa & Màn hình", "Graphics & Display", "显卡与显示器", "그래픽 및 디스플레이", "グラフィックスとディスプレイ", "กราฟิกและจอภาพ"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         for g in root.device-info.gpus : HorizontalLayout {
                                             spacing: 10px;
@@ -1440,11 +1449,11 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{E946}"; font-size: 15px; color: Palette.accent; width: 18px; }
-                                            Text { text: root.vi ? "Nền tảng & Tính năng hỗ trợ" : "Platform & Capabilities"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: L.t("Nền tảng & Tính năng hỗ trợ", "Platform & Capabilities", "平台与支持的功能", "플랫폼 및 지원 기능", "プラットフォームと対応機能", "แพลตฟอร์มและความสามารถ"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
-                                        Text { text: (root.vi ? "Chế độ nguồn: " : "Power modes: ") + root.device-info.power-modes; color: Palette.subtext; font-size: 12px; wrap: word-wrap; }
+                                        Text { text: (L.t("Chế độ nguồn: ", "Power modes: ", "电源模式：", "전원 모드: ", "電源モード: ", "โหมดพลังงาน: ")) + root.device-info.power-modes; color: Palette.subtext; font-size: 12px; wrap: word-wrap; }
                                         if root.device-info.capabilities != "" : Text {
-                                            text: (root.vi ? "Tính năng phần cứng: " : "Hardware capabilities: ") + root.device-info.capabilities;
+                                            text: (L.t("Tính năng phần cứng: ", "Hardware capabilities: ", "硬件功能：", "하드웨어 기능: ", "ハードウェア機能: ", "ความสามารถของฮาร์ดแวร์: ")) + root.device-info.capabilities;
                                             color: Palette.text;
                                             font-size: 12px;
                                             wrap: word-wrap;
@@ -1472,7 +1481,7 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{EDA2}"; font-size: 15px; color: Palette.accent; width: 18px; }
-                                            Text { text: root.vi ? "Bộ nhớ lưu trữ (Storage)" : "Storage"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: L.t("Bộ nhớ lưu trữ (Storage)", "Storage", "存储", "저장소", "ストレージ", "พื้นที่จัดเก็บ"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         for d in root.device-info.drives : VerticalLayout {
                                             spacing: 4px;
@@ -1510,8 +1519,8 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{E83F}"; font-size: 15px; color: #4ade80; width: 18px; }
-                                            Text { text: root.vi ? "Pin" : "Battery"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                                            Text { text: (root.vi ? "Sạc: " : "Charge: ") + root.device-info.bat-charge + "  ·  " + (root.vi ? "Độ bền: " : "Health: ") + root.device-info.bat-health; color: Palette.text; font-size: 12px; font-weight: 700; }
+                                            Text { text: L.t("Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Text { text: (L.t("Sạc: ", "Charge: ", "电量：", "충전: ", "充電: ", "ประจุ: ")) + root.device-info.bat-charge + "  ·  " + (L.t("Độ bền: ", "Health: ", "健康度：", "상태: ", "状態: ", "สุขภาพ: ")) + root.device-info.bat-health; color: Palette.text; font-size: 12px; font-weight: 700; }
                                         }
                                         Rectangle {
                                             height: 5px;
@@ -1528,13 +1537,13 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 12px;
                                             Text {
-                                                text: (root.vi ? "Dung lượng: " : "Capacity: ") + root.device-info.bat-full + " / " + root.device-info.bat-design;
+                                                text: (L.t("Dung lượng: ", "Capacity: ", "容量：", "용량: ", "容量: ", "ความจุ: ")) + root.device-info.bat-full + " / " + root.device-info.bat-design;
                                                 color: Palette.subtext;
                                                 font-size: 12px;
                                                 horizontal-stretch: 1;
                                             }
                                             Text {
-                                                text: (root.vi ? "Chu kỳ: " : "Cycles: ") + root.device-info.bat-cycles + "  ·  " + root.device-info.bat-date;
+                                                text: (L.t("Chu kỳ: ", "Cycles: ", "循环：", "충전 횟수: ", "充放電回数: ", "รอบ: ")) + root.device-info.bat-cycles + "  ·  " + root.device-info.bat-date;
                                                 color: Palette.subtext;
                                                 font-size: 12px;
                                                 horizontal-alignment: right;
@@ -1555,7 +1564,7 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Icon { glyph: "\u{E701}"; font-size: 15px; color: Palette.accent; width: 18px; }
-                                            Text { text: root.vi ? "Bộ điều hợp mạng" : "Network Adapters"; color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: L.t("Bộ điều hợp mạng", "Network Adapters", "网络适配器", "네트워크 어댑터", "ネットワークアダプター", "อะแดปเตอร์เครือข่าย"); color: Palette.text; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         for n in root.device-info.nets : HorizontalLayout {
                                             spacing: 10px;

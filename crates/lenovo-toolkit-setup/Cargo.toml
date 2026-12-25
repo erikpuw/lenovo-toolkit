@@ -1,6 +1,6 @@
 [package]
 name = "lenovo-toolkit-setup"
-version = "1.0.6"
+version = "1.0.7"
 edition = "2024"
 description = "Lenovo Toolkit Setup: installer & uninstaller for Windows"
 
@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 flate2 = "1.1"
+lenovo-toolkit-core = { version = "1.0.7", path = "../lenovo-toolkit-core" }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

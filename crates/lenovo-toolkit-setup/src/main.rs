@@ -3,11 +3,13 @@
 mod install;
 mod shortcut;
 mod ui;
+mod words;
 
 use install::{
     APP_NAME, APP_VERSION, InstallOptions, default_install_dir, is_elevated, needs_elevation,
     perform_install, perform_uninstall, relaunch_elevated,
 };
+use lenovo_toolkit_core::lang::Lang;
 use std::path::PathBuf;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::w;
@@ -34,7 +36,7 @@ pub enum ActionOutcome {
 pub struct CliArgs {
     pub mode: Mode,
     pub auto_run: bool,
-    pub is_vi: bool,
+    pub lang: Lang,
     pub dir: Option<PathBuf>,
     pub startup: bool,
     pub start_menu: bool,
@@ -60,7 +62,7 @@ impl CliArgs {
                 Mode::Install
             },
             auto_run: false,
-            is_vi: true,
+            lang: Lang::Vi,
             dir: None,
             startup: true,
             start_menu: true,
@@ -79,8 +81,6 @@ impl CliArgs {
                     out.mode = Mode::Uninstall;
                     out.auto_run = true;
                 }
-                "--en" => out.is_vi = false,
-                "--vi" => out.is_vi = true,
                 "--dir" if i + 1 < args.len() => {
                     i += 1;
                     out.dir = Some(PathBuf::from(&args[i]));
@@ -93,7 +93,11 @@ impl CliArgs {
                 "--desktop=1" => out.desktop = true,
                 "--launch=0" => out.launch = false,
                 "--launch=1" => out.launch = true,
-                _ => {}
+                arg => {
+                    if let Some(lang) = arg.strip_prefix("--").and_then(Lang::from_code) {
+                        out.lang = lang;
+                    }
+                }
             }
             i += 1;
         }
@@ -120,7 +124,7 @@ fn is_windows_dark_mode() -> bool {
 
 pub struct AppState {
     pub mode: Mode,
-    pub is_vi: bool,
+    pub lang: Lang,
     pub dark: bool,
     pub elevated: bool,
     pub auto_run_pending: bool,
@@ -148,7 +152,7 @@ impl AppState {
         });
         Self {
             mode: cli.mode,
-            is_vi: cli.is_vi,
+            lang: cli.lang,
             dark: is_windows_dark_mode(),
             elevated: is_elevated(),
             auto_run_pending: cli.auto_run,
@@ -193,27 +197,23 @@ impl AppState {
             Mode::Uninstall => true,
         };
         if need_uac && !self.elevated {
-            let lang = if self.is_vi { "--vi" } else { "--en" };
+            let lang = self.lang.code();
             let dir_escaped = opts.install_dir.display().to_string().replace('"', "");
             let args = match self.mode {
                 Mode::Install => format!(
-                    "--auto-install {lang} --dir \"{dir_escaped}\" --startup={} --startmenu={} --desktop={} --launch={}",
+                    "--auto-install --{lang} --dir \"{dir_escaped}\" --startup={} --startmenu={} --desktop={} --launch={}",
                     u8::from(opts.enable_startup_task),
                     u8::from(opts.create_start_menu),
                     u8::from(opts.create_desktop),
                     u8::from(opts.launch_after)
                 ),
-                Mode::Uninstall => format!("--auto-uninstall {lang} --dir \"{dir_escaped}\""),
+                Mode::Uninstall => format!("--auto-uninstall --{lang} --dir \"{dir_escaped}\""),
             };
             match relaunch_elevated(&args) {
                 Ok(()) => return ActionOutcome::CloseWindow,
                 Err(err) => {
                     self.status = Status::Failed;
-                    self.message = if self.is_vi {
-                        format!("Đã huỷ xin quyền quản trị (UAC): {err}")
-                    } else {
-                        format!("UAC elevation cancelled: {err}")
-                    };
+                    self.message = self.lang.pick(words::UAC_REFUSED).replace("{}", &err);
                 }
             }
             return ActionOutcome::StayOpen;
@@ -224,11 +224,7 @@ impl AppState {
                 Ok(exe) => {
                     self.installed_exe = Some(exe);
                     self.status = Status::Done;
-                    self.message = if self.is_vi {
-                        format!("Đã cài đặt thành công {APP_NAME} v{APP_VERSION}!")
-                    } else {
-                        format!("{APP_NAME} v{APP_VERSION} installed successfully!")
-                    };
+                    self.message = self.lang.pick(words::INSTALLED).replace("{app}", &format!("{APP_NAME} v{APP_VERSION}"));
                 }
                 Err(err) => {
                     self.status = Status::Failed;
@@ -238,11 +234,7 @@ impl AppState {
             Mode::Uninstall => match perform_uninstall(&opts.install_dir) {
                 Ok(()) => {
                     self.status = Status::Done;
-                    self.message = if self.is_vi {
-                        format!("Đã gỡ cài đặt {APP_NAME} khỏi máy.")
-                    } else {
-                        format!("{APP_NAME} has been uninstalled.")
-                    };
+                    self.message = self.lang.pick(words::UNINSTALLED).into();
                 }
                 Err(err) => {
                     self.status = Status::Failed;
@@ -284,7 +276,7 @@ mod tests {
         let cli = CliArgs::parse_from(&raw, false);
         assert_eq!(cli.mode, Mode::Install);
         assert!(cli.auto_run);
-        assert!(!cli.is_vi);
+        assert_eq!(cli.lang, Lang::En);
         assert_eq!(cli.dir, Some(PathBuf::from(r"D:\Apps\LenovoToolkit")));
         assert!(!cli.startup);
         assert!(cli.start_menu);
@@ -292,11 +284,20 @@ mod tests {
         assert!(!cli.launch);
     }
 
+    /// Bản xin quyền quản trị nhận ngôn ngữ qua `--<mã>`.
+    #[test]
+    fn cli_args_take_every_language() {
+        for lang in Lang::ALL {
+            let cli = CliArgs::parse_from(&[format!("--{}", lang.code())], false);
+            assert_eq!(cli.lang, lang);
+        }
+    }
+
     #[test]
     fn cli_args_detects_uninstaller_by_exe_name() {
         let cli = CliArgs::parse_from(&[], true);
         assert_eq!(cli.mode, Mode::Uninstall);
         assert!(!cli.auto_run);
-        assert!(cli.is_vi);
+        assert_eq!(cli.lang, Lang::Vi);
     }
 }

@@ -26,7 +26,8 @@ use lenovo_toolkit_core::gamezone::{self, Feature};
 use lenovo_toolkit_core::its::{self, ItsMode};
 use lenovo_toolkit_core::lighting::{self, Light};
 use lenovo_toolkit_core::power::{self, AdapterStatus, PowerMode, WinPowerMode};
-use lenovo_toolkit_core::settings::{self, Lang, PowerSyncMode};
+use lenovo_toolkit_core::lang::Lang;
+use lenovo_toolkit_core::settings::{self, PowerSyncMode};
 use lenovo_toolkit_core::sysstat::{self, CpuMeter};
 use lenovo_toolkit_core::threshold::{self, ChargeThreshold};
 use lenovo_toolkit_core::wmi_util::Wmi;
@@ -37,7 +38,7 @@ use lenovo_toolkit::{
     its_label_tr, kbd_label_tr, kbd_options_tr, parse_autorun_label, parse_battery_label,
     parse_hybrid_label, parse_its_label, parse_kbd_label, parse_power_label,
     parse_powersync_label, parse_usb_label, parse_win_power_label, percent, power_label_tr,
-    powersync_label_tr, powersync_options, ram_text, rpm, split_unit, temp, tr, usb_label_tr, usb_options,
+    powersync_label_tr, powersync_options, ram_text, rpm, split_unit, temp, usb_label_tr, usb_options,
     win_power_label_tr, win_power_options,
 };
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, VecModel};
@@ -156,7 +157,7 @@ struct SectionSnap {
 
 #[derive(Default)]
 struct Snapshot {
-    vi: bool,
+    lang: Lang,
     model: String,
     status: String,
     /// Thông báo thiết bị không được hỗ trợ (rỗng với thiết bị gaming).
@@ -318,36 +319,56 @@ fn build_about(lang: Lang) -> Vec<ItemSnap> {
             "about-app",
             "\u{E946}",
             lenovo_toolkit::APP_NAME,
-            tr(lang, "Rewritten in Rust by erikpuw.", "Viết lại bằng Rust bởi erikpuw."),
+            lang.pick([
+                "Viết lại bằng Rust bởi erikpuw.",
+                "Rewritten in Rust by erikpuw.",
+                "由 erikpuw 使用 Rust 重写。",
+                "erikpuw가 Rust로 다시 작성했습니다.",
+                "erikpuw が Rust で書き直しました。",
+                "เขียนใหม่ด้วย Rust โดย erikpuw",
+            ]),
             format!("v{}", lenovo_toolkit::APP_VERSION),
         ),
         info(
             "about-source",
             "\u{E943}",
-            tr(lang, "Source code", "Mã nguồn"),
+            lang.pick(["Mã nguồn", "Source code", "源代码", "소스 코드", "ソースコード", "ซอร์สโค้ด"]),
             "github.com/erikpuw/lenovo-toolkit",
             "GPL-3.0",
         ),
         info(
             "about-credits",
             "\u{E734}",
-            tr(lang, "Based on LenovoLegionToolkit", "Dựa trên LenovoLegionToolkit"),
-            tr(
-                lang,
-                "Created by Bartosz Cichecki and developed further by the LenovoLegionToolkit-Team, both under GPL-3.0. Thanks to the authors.",
+            lang.pick([
+                "Dựa trên LenovoLegionToolkit",
+                "Based on LenovoLegionToolkit",
+                "基于 LenovoLegionToolkit",
+                "LenovoLegionToolkit 기반",
+                "LenovoLegionToolkit をベースにしています",
+                "พัฒนาต่อจาก LenovoLegionToolkit",
+            ]),
+            lang.pick([
                 "Do Bartosz Cichecki tạo ra và nhóm LenovoLegionToolkit-Team tiếp tục phát triển, cả hai theo GPL-3.0. Xin cảm ơn các tác giả.",
-            ),
+                "Created by Bartosz Cichecki and developed further by the LenovoLegionToolkit-Team, both under GPL-3.0. Thanks to the authors.",
+                "由 Bartosz Cichecki 创建，并由 LenovoLegionToolkit-Team 继续开发，均采用 GPL-3.0 许可。感谢各位作者。",
+                "Bartosz Cichecki가 만들고 LenovoLegionToolkit-Team이 이어서 개발하고 있으며, 둘 다 GPL-3.0입니다. 제작자분들께 감사드립니다.",
+                "Bartosz Cichecki が作成し、LenovoLegionToolkit-Team が開発を続けています。どちらも GPL-3.0 です。作者の皆さんに感謝します。",
+                "สร้างโดย Bartosz Cichecki และพัฒนาต่อโดย LenovoLegionToolkit-Team ทั้งคู่ใช้สัญญาอนุญาต GPL-3.0 ขอขอบคุณผู้พัฒนาทุกท่าน",
+            ]),
             "",
         ),
         info(
             "about-notice",
             "\u{E7BA}",
-            tr(lang, "Unofficial", "Không chính thức"),
-            tr(
-                lang,
-                "Not affiliated with Lenovo. The app writes to firmware, use it at your own risk.",
+            lang.pick(["Không chính thức", "Unofficial", "非官方应用", "비공식 앱", "非公式アプリ", "แอปไม่เป็นทางการ"]),
+            lang.pick([
                 "Không liên kết với Lenovo. Ứng dụng ghi xuống firmware, hãy tự chịu rủi ro khi dùng.",
-            ),
+                "Not affiliated with Lenovo. The app writes to firmware, use it at your own risk.",
+                "与 Lenovo 无关。本应用会写入固件，使用风险自负。",
+                "Lenovo와 관련이 없습니다. 이 앱은 펌웨어에 값을 쓰므로 사용에 따른 책임은 본인에게 있습니다.",
+                "Lenovo とは関係ありません。ファームウェアに書き込むため、自己責任でご使用ください。",
+                "ไม่เกี่ยวข้องกับ Lenovo แอปนี้เขียนค่าลงเฟิร์มแวร์ โปรดใช้โดยยอมรับความเสี่ยงเอง",
+            ]),
             "",
         ),
     ]
@@ -413,43 +434,80 @@ fn build_settings(
         combo(
             "lang",
             "\u{F2B7}",
-            tr(lang, "Language", "Ngôn ngữ"),
-            tr(lang, "Choose interface display language.", "Chọn ngôn ngữ hiển thị của giao diện."),
-            Lang::LABELS.iter().map(|(_, l)| (*l).to_string()).collect(),
-            lang.label().to_string(),
+            lang.pick(["Ngôn ngữ", "Language", "语言", "언어", "言語", "ภาษา"]),
+            lang.pick([
+                "Chọn ngôn ngữ hiển thị của giao diện.",
+                "Choose interface display language.",
+                "选择界面显示语言。",
+                "화면에 표시할 언어를 선택합니다.",
+                "画面の表示言語を選択します。",
+                "เลือกภาษาที่แสดงในแอป",
+            ]),
+            Lang::ALL.map(|l| l.name().to_string()).to_vec(),
+            lang.name().to_string(),
         ),
         combo(
             "autorun",
             "\u{E768}",
-            tr(lang, "Autorun", "Khởi động cùng Windows"),
-            tr(
-                lang,
-                "Start hidden in the system tray when you log in to Windows.",
+            lang.pick([
+                "Khởi động cùng Windows",
+                "Autorun",
+                "开机启动",
+                "Windows 시작 시 실행",
+                "Windows と同時に起動",
+                "เริ่มพร้อม Windows",
+            ]),
+            lang.pick([
                 "Tự động chạy ẩn dưới khay hệ thống khi đăng nhập Windows.",
-            ),
+                "Start hidden in the system tray when you log in to Windows.",
+                "登录 Windows 时自动启动并隐藏到系统托盘。",
+                "Windows에 로그인하면 시스템 트레이에 숨겨진 상태로 시작합니다.",
+                "Windows にサインインすると、システムトレイに隠れた状態で起動します。",
+                "เริ่มแบบซ่อนในถาดระบบเมื่อลงชื่อเข้าใช้ Windows",
+            ]),
             autorun_options(lang),
             autorun_label_tr(autorun, lang).to_string(),
         ),
         toggle(
             "min-to-tray",
             "\u{E740}",
-            tr(lang, "Minimize to tray", "Thu nhỏ xuống khay hệ thống"),
-            tr(
-                lang,
-                "Hide the window to the system tray and reclaim memory when minimized.",
+            lang.pick([
+                "Thu nhỏ xuống khay hệ thống",
+                "Minimize to tray",
+                "最小化到托盘",
+                "트레이로 최소화",
+                "トレイに最小化",
+                "ย่อลงถาดระบบ",
+            ]),
+            lang.pick([
                 "Ẩn cửa sổ xuống khay hệ thống và giải phóng RAM khi bấm thu nhỏ.",
-            ),
+                "Hide the window to the system tray and reclaim memory when minimized.",
+                "最小化时将窗口隐藏到系统托盘并释放内存。",
+                "최소화하면 창을 시스템 트레이에 숨기고 메모리를 비웁니다.",
+                "最小化するとウィンドウをシステムトレイに隠し、メモリを解放します。",
+                "เมื่อย่อหน้าต่าง จะซ่อนลงถาดระบบและคืนหน่วยความจำ",
+            ]),
             min_to_tray,
         ),
         toggle(
             "min-on-close",
             "\u{E8BB}",
-            tr(lang, "Minimize on close", "Ẩn xuống khay khi đóng (X)"),
-            tr(
-                lang,
-                "Keep running in the system tray when clicking the window close (X) button.",
+            lang.pick([
+                "Ẩn xuống khay khi đóng (X)",
+                "Minimize on close",
+                "关闭时最小化",
+                "닫을 때 트레이로 숨기기",
+                "閉じるときにトレイへ隠す",
+                "ซ่อนลงถาดระบบเมื่อปิด",
+            ]),
+            lang.pick([
                 "Tiếp tục chạy ngầm dưới khay hệ thống khi bấm nút đóng cửa sổ (X).",
-            ),
+                "Keep running in the system tray when clicking the window close (X) button.",
+                "点击窗口关闭 (X) 按钮后继续在系统托盘中运行。",
+                "창 닫기(X) 버튼을 눌러도 시스템 트레이에서 계속 실행합니다.",
+                "閉じる (X) ボタンを押してもシステムトレイで動作を続けます。",
+                "ทำงานต่อในถาดระบบเมื่อกดปุ่มปิดหน้าต่าง (X)",
+            ]),
             min_on_close,
         ),
     ];
@@ -462,47 +520,92 @@ fn build_settings(
         notify_toggle(
             "notify-all",
             "\u{EA8F}",
-            tr(lang, "Key notifications", "Thông báo phím"),
-            tr(
-                lang,
-                "Show a short on-screen message when you press these keys. Hidden while a game is fullscreen.",
+            lang.pick(["Thông báo phím", "Key notifications", "按键通知", "키 알림", "キー通知", "การแจ้งเตือนปุ่ม"]),
+            lang.pick([
                 "Hiện thông báo ngắn trên màn hình khi bấm các phím bên dưới. Tự ẩn khi game toàn màn hình.",
-            ),
+                "Show a short on-screen message when you press these keys. Hidden while a game is fullscreen.",
+                "按下以下按键时在屏幕上显示简短提示。游戏全屏时不显示。",
+                "아래 키를 누르면 화면에 짧은 알림을 표시합니다. 전체 화면 게임 중에는 표시하지 않습니다.",
+                "以下のキーを押すと画面に短い通知を表示します。ゲームの全画面表示中は表示しません。",
+                "แสดงข้อความสั้น ๆ บนหน้าจอเมื่อกดปุ่มด้านล่าง และซ่อนไว้ขณะเล่นเกมเต็มจอ",
+            ]),
             settings::NOTIFY_ALL,
         ),
         notify_toggle(
             "notify-power",
             "\u{E945}",
-            tr(lang, "Power mode", "Chế độ nguồn"),
-            tr(lang, "Fn+Q and power mode changes.", "Khi bấm Fn+Q hoặc đổi chế độ nguồn."),
+            lang.pick(["Chế độ nguồn", "Power mode", "电源模式", "전원 모드", "電源モード", "โหมดพลังงาน"]),
+            lang.pick([
+                "Khi bấm Fn+Q hoặc đổi chế độ nguồn.",
+                "Fn+Q and power mode changes.",
+                "按 Fn+Q 或切换电源模式时。",
+                "Fn+Q를 누르거나 전원 모드가 바뀔 때 표시합니다.",
+                "Fn+Q を押したときや電源モードが変わったとき。",
+                "เมื่อกด Fn+Q หรือเปลี่ยนโหมดพลังงาน",
+            ]),
             settings::NOTIFY_POWER,
         ),
         notify_toggle(
             "notify-fnlock",
             "\u{E765}",
-            tr(lang, "Fn Lock / Camera", "Fn Lock / Camera"),
-            tr(lang, "Fn Lock and camera switch state.", "Trạng thái Fn Lock và công tắc camera."),
+            lang.pick([
+                "Fn Lock / Camera",
+                "Fn Lock / Camera",
+                "Fn Lock / 摄像头",
+                "Fn Lock / 카메라",
+                "Fn Lock / カメラ",
+                "Fn Lock / กล้อง",
+            ]),
+            lang.pick([
+                "Trạng thái Fn Lock và công tắc camera.",
+                "Fn Lock and camera switch state.",
+                "Fn Lock 和摄像头开关状态。",
+                "Fn Lock 및 카메라 스위치 상태입니다.",
+                "Fn Lock とカメラスイッチの状態。",
+                "สถานะ Fn Lock และสวิตช์กล้อง",
+            ]),
             settings::NOTIFY_FNLOCK,
         ),
         notify_toggle(
             "notify-mic",
             "\u{E720}",
-            tr(lang, "Microphone", "Micro"),
-            tr(lang, "Fn+F4 microphone mute.", "Khi bấm Fn+F4 tắt/bật mic."),
+            lang.pick(["Micro", "Microphone", "麦克风", "마이크", "マイク", "ไมโครโฟน"]),
+            lang.pick([
+                "Khi bấm Fn+F4 tắt/bật mic.",
+                "Fn+F4 microphone mute.",
+                "按 Fn+F4 开关麦克风时。",
+                "Fn+F4로 마이크를 끄거나 켤 때 표시합니다.",
+                "Fn+F4 でマイクをオン・オフしたとき。",
+                "เมื่อกด Fn+F4 ปิดหรือเปิดไมโครโฟน",
+            ]),
             settings::NOTIFY_MIC,
         ),
         notify_toggle(
             "notify-touchpad",
             "\u{EFA5}",
-            tr(lang, "Touchpad", "Touchpad"),
-            tr(lang, "Fn+F10 touchpad lock.", "Khi bấm Fn+F10 khóa touchpad."),
+            lang.pick(["Touchpad", "Touchpad", "触摸板", "터치패드", "タッチパッド", "ทัชแพด"]),
+            lang.pick([
+                "Khi bấm Fn+F10 khóa touchpad.",
+                "Fn+F10 touchpad lock.",
+                "按 Fn+F10 锁定触摸板时。",
+                "Fn+F10으로 터치패드를 잠글 때 표시합니다.",
+                "Fn+F10 でタッチパッドをロックしたとき。",
+                "เมื่อกด Fn+F10 ล็อกทัชแพด",
+            ]),
             settings::NOTIFY_TOUCHPAD,
         ),
         notify_toggle(
             "notify-backlight",
             "\u{E706}",
-            tr(lang, "Keyboard backlight", "Đèn bàn phím"),
-            tr(lang, "Fn+Space backlight level.", "Khi bấm Fn+Space đổi mức đèn."),
+            lang.pick(["Đèn bàn phím", "Keyboard backlight", "键盘背光", "키보드 백라이트", "キーボードバックライト", "ไฟคีย์บอร์ด"]),
+            lang.pick([
+                "Khi bấm Fn+Space đổi mức đèn.",
+                "Fn+Space backlight level.",
+                "按 Fn+空格键切换背光亮度时。",
+                "Fn+Space로 백라이트 밝기를 바꿀 때 표시합니다.",
+                "Fn+Space でバックライトの明るさを変えたとき。",
+                "เมื่อกด Fn+Space เปลี่ยนระดับไฟ",
+            ]),
             settings::NOTIFY_BACKLIGHT,
         ),
     ];
@@ -514,12 +617,22 @@ fn build_settings(
         power_settings.push(toggle(
             "godmode-fnq",
             "\u{EC4A}",
-            tr(lang, "Switch to Custom Mode with Fn+Q", "Chuyển sang Custom Mode bằng Fn+Q"),
-            tr(
-                lang,
-                "Allow quick switching to Custom Mode with Fn+Q.",
+            lang.pick([
+                "Chuyển sang Custom Mode bằng Fn+Q",
+                "Switch to Custom Mode with Fn+Q",
+                "用 Fn+Q 切换到自定义模式",
+                "Fn+Q로 사용자 지정 모드 전환",
+                "Fn+Q でカスタムモードに切り替え",
+                "สลับไปโหมดกำหนดเองด้วย Fn+Q",
+            ]),
+            lang.pick([
                 "Cho phép bấm tổ hợp Fn+Q để chuyển nhanh sang chế độ Custom.",
-            ),
+                "Allow quick switching to Custom Mode with Fn+Q.",
+                "允许使用 Fn+Q 快速切换到自定义模式。",
+                "Fn+Q를 눌러 사용자 지정 모드로 빠르게 전환할 수 있습니다.",
+                "Fn+Q でカスタムモードにすばやく切り替えられるようにします。",
+                "ให้กด Fn+Q เพื่อสลับไปโหมดกำหนดเองได้",
+            ]),
             power::god_mode_fnq_get(w).unwrap_or(false),
         ));
     }
@@ -527,81 +640,136 @@ fn build_settings(
     power_settings.push(combo(
         "powersync",
         "\u{E945}",
-        tr(lang, "Power Mode Synchronization", "Đồng bộ chế độ nguồn Windows"),
-        tr(
-            lang,
-            "Automatically change Windows Power Plan or Windows Power Mode when changing Power Modes.",
+        lang.pick([
+            "Đồng bộ chế độ nguồn Windows",
+            "Power Mode Synchronization",
+            "电源模式同步",
+            "전원 모드 동기화",
+            "電源モードの同期",
+            "ซิงค์โหมดพลังงาน",
+        ]),
+        lang.pick([
             "Tự động đổi Windows Power Mode (Tiết kiệm / Cân bằng / Hiệu suất cao) khi chuyển chế độ nguồn.",
-        ),
+            "Automatically change Windows Power Plan or Windows Power Mode when changing Power Modes.",
+            "切换电源模式时，自动更改 Windows 电源计划或 Windows 电源模式。",
+            "전원 모드를 바꾸면 Windows 전원 관리 옵션 또는 Windows 전원 모드도 자동으로 바꿉니다.",
+            "電源モードを変えると、Windows の電源プランまたは電源モードも自動的に変更します。",
+            "เปลี่ยนแผนพลังงานหรือโหมดพลังงานของ Windows ตามโดยอัตโนมัติเมื่อสลับโหมด",
+        ]),
         powersync_options(lang),
         powersync_label_tr(sync_mode, lang).to_string(),
     ));
     power_settings.push(toggle(
         "reset-battery-timer",
         "\u{E83E}",
-        tr(
-            lang,
-            "Reset \"On battery since\" at startup",
+        lang.pick([
             "Đặt lại bộ đếm \"Dùng pin từ\" khi khởi động",
-        ),
-        tr(
-            lang,
-            "Resets the counter for \"On battery since\" in the battery section when the system reboots.",
+            "Reset \"On battery since\" at startup",
+            "启动时重置“电池使用时间”",
+            "시작할 때 \"배터리 사용 시간\" 초기화",
+            "起動時に「バッテリー使用時間」をリセット",
+            "รีเซ็ต \"ใช้แบตเตอรี่ตั้งแต่\" เมื่อเริ่มระบบ",
+        ]),
+        lang.pick([
             "Đặt lại thời gian dùng pin trong mục Pin mỗi khi khởi động lại máy.",
-        ),
+            "Resets the counter for \"On battery since\" in the battery section when the system reboots.",
+            "每次重启电脑后，重置电池页面中的“电池使用时间”计数。",
+            "시스템을 다시 시작하면 배터리 항목의 \"배터리 사용 시간\"을 초기화합니다.",
+            "再起動のたびに、バッテリー欄の「バッテリー使用時間」をリセットします。",
+            "รีเซ็ตเวลา \"ใช้แบตเตอรี่ตั้งแต่\" ในส่วนแบตเตอรี่ทุกครั้งที่รีสตาร์ตเครื่อง",
+        ]),
         settings::flag(settings::RESET_BATTERY_ON_REBOOT, false),
     ));
 
     let mut software = Vec::new();
-    let restart_hint = tr(
-        lang,
-        "Restart is recommended after changing this option.",
+    let restart_hint = lang.pick([
         "Nên khởi động lại máy sau khi thay đổi tùy chọn này.",
-    );
+        "Restart is recommended after changing this option.",
+        "更改此选项后建议重启电脑。",
+        "이 옵션을 바꾼 뒤에는 다시 시작하는 것이 좋습니다.",
+        "この設定を変更した後は再起動をおすすめします。",
+        "แนะนำให้รีสตาร์ตเครื่องหลังเปลี่ยนตัวเลือกนี้",
+    ]);
     let entries = [
         (
             vantage,
             "disable-vantage",
-            tr(
-                lang,
-                "Disable Lenovo Vantage and ImController",
+            lang.pick([
                 "Vô hiệu hóa Lenovo Vantage và ImController",
-            ),
-            tr(
-                lang,
-                "Disable Lenovo Vantage and ImController without uninstalling them.",
+                "Disable Lenovo Vantage and ImController",
+                "禁用 Lenovo Vantage 和 ImController",
+                "Lenovo Vantage 및 ImController 사용 안 함",
+                "Lenovo Vantage と ImController を無効にする",
+                "ปิดใช้งาน Lenovo Vantage และ ImController",
+            ]),
+            lang.pick([
                 "Tắt dịch vụ Lenovo Vantage và ImController chạy nền mà không cần gỡ cài đặt.",
-            ),
+                "Disable Lenovo Vantage and ImController without uninstalling them.",
+                "禁用 Lenovo Vantage 和 ImController，无需卸载。",
+                "Lenovo Vantage와 ImController를 제거하지 않고 끕니다.",
+                "Lenovo Vantage と ImController をアンインストールせずに無効にします。",
+                "ปิดใช้งาน Lenovo Vantage และ ImController โดยไม่ต้องถอนการติดตั้ง",
+            ]),
         ),
         (
             legion_zone,
             "disable-legionzone",
-            tr(lang, "Disable Legion Zone", "Vô hiệu hóa Legion Zone"),
-            tr(
-                lang,
-                "Disable Lenovo Legion Zone and its background services without uninstalling it.",
+            lang.pick([
+                "Vô hiệu hóa Legion Zone",
+                "Disable Legion Zone",
+                "禁用 Legion Zone",
+                "Legion Zone 사용 안 함",
+                "Legion Zone を無効にする",
+                "ปิดใช้งาน Legion Zone",
+            ]),
+            lang.pick([
                 "Tắt Lenovo Legion Zone và dịch vụ chạy nền mà không cần gỡ cài đặt.",
-            ),
+                "Disable Lenovo Legion Zone and its background services without uninstalling it.",
+                "禁用 Lenovo Legion Zone 及其后台服务，无需卸载。",
+                "Lenovo Legion Zone과 백그라운드 서비스를 제거하지 않고 끕니다.",
+                "Lenovo Legion Zone とそのバックグラウンドサービスを、アンインストールせずに無効にします。",
+                "ปิดใช้งาน Lenovo Legion Zone และบริการเบื้องหลังโดยไม่ต้องถอนการติดตั้ง",
+            ]),
         ),
         (
             legion_space,
             "disable-legionspace",
-            tr(lang, "Disable Legion Space", "Vô hiệu hóa Legion Space"),
-            tr(
-                lang,
-                "Disable Lenovo Legion Space and its background services without uninstalling it.",
+            lang.pick([
+                "Vô hiệu hóa Legion Space",
+                "Disable Legion Space",
+                "禁用 Legion Space",
+                "Legion Space 사용 안 함",
+                "Legion Space を無効にする",
+                "ปิดใช้งาน Legion Space",
+            ]),
+            lang.pick([
                 "Tắt Lenovo Legion Space và dịch vụ chạy nền mà không cần gỡ cài đặt.",
-            ),
+                "Disable Lenovo Legion Space and its background services without uninstalling it.",
+                "禁用 Lenovo Legion Space 及其后台服务，无需卸载。",
+                "Lenovo Legion Space와 백그라운드 서비스를 제거하지 않고 끕니다.",
+                "Lenovo Legion Space とそのバックグラウンドサービスを、アンインストールせずに無効にします。",
+                "ปิดใช้งาน Lenovo Legion Space และบริการเบื้องหลังโดยไม่ต้องถอนการติดตั้ง",
+            ]),
         ),
         (
             hotkeys,
             "disable-fnkeys",
-            tr(lang, "Disable Lenovo Hotkeys", "Vô hiệu hóa Lenovo Hotkeys"),
-            tr(
-                lang,
-                "Disable Lenovo Hotkeys and its service without uninstalling it, this app will handle the Fn shortcuts instead.",
+            lang.pick([
+                "Vô hiệu hóa Lenovo Hotkeys",
+                "Disable Lenovo Hotkeys",
+                "禁用 Lenovo Hotkeys",
+                "Lenovo Hotkeys 사용 안 함",
+                "Lenovo Hotkeys を無効にする",
+                "ปิดใช้งาน Lenovo Hotkeys",
+            ]),
+            lang.pick([
                 "Tắt dịch vụ Lenovo Hotkeys mà không cần gỡ cài đặt, ứng dụng này sẽ xử lý phím tắt Fn thay thế.",
-            ),
+                "Disable Lenovo Hotkeys and its service without uninstalling it, this app will handle the Fn shortcuts instead.",
+                "禁用 Lenovo Hotkeys 及其服务，无需卸载，Fn 快捷键改由本应用处理。",
+                "Lenovo Hotkeys와 서비스를 제거하지 않고 끕니다. Fn 단축키는 이 앱이 대신 처리합니다.",
+                "Lenovo Hotkeys とそのサービスをアンインストールせずに無効にします。Fn ショートカットはこのアプリが代わりに処理します。",
+                "ปิดใช้งาน Lenovo Hotkeys และบริการโดยไม่ต้องถอนการติดตั้ง แอปนี้จะจัดการปุ่มลัด Fn แทน",
+            ]),
         ),
     ];
     for (st, id, title, msg) in entries {
@@ -617,24 +785,33 @@ fn build_settings(
     let excluded = settings::excluded_refresh_rates();
     if let Ok((_, rates)) = display::refresh_rates() {
         for hz in rates {
-            let title = match lang {
-                Lang::En => format!("Exclude {hz} Hz from Fn+R"),
-                Lang::Vi => format!("Loại trừ {hz} Hz khi bấm Fn+R"),
-            };
-            let msg = match lang {
-                Lang::En => format!(
-                    "When enabled, pressing Fn+R skips {hz} Hz (tick 60 Hz to keep the screen locked at your high refresh rate)."
-                ),
-                Lang::Vi => format!(
-                    "Khi bật, bấm tổ hợp Fn+R sẽ bỏ qua mức {hz} Hz (bật mục 60 Hz nếu muốn giữ cố định 144 Hz)."
-                ),
-            };
+            let title = lang.pick([
+                "Loại trừ {hz} Hz khi bấm Fn+R",
+                "Exclude {hz} Hz from Fn+R",
+                "按 Fn+R 时跳过 {hz} Hz",
+                "Fn+R에서 {hz} Hz 제외",
+                "Fn+R から {hz} Hz を除外",
+                "ข้าม {hz} Hz เมื่อกด Fn+R",
+            ])
+            .replace("{hz}", &hz.to_string());
+            let msg = lang.pick([
+                "Khi bật, bấm tổ hợp Fn+R sẽ bỏ qua mức {hz} Hz (bật mục 60 Hz nếu muốn giữ cố định 144 Hz).",
+                "When enabled, pressing Fn+R skips {hz} Hz (tick 60 Hz to keep the screen locked at your high refresh rate).",
+                "启用后，按 Fn+R 时会跳过 {hz} Hz（勾选 60 Hz 可让屏幕固定在高刷新率）。",
+                "켜면 Fn+R을 누를 때 {hz} Hz를 건너뜁니다(높은 주사율로 고정하려면 60 Hz를 켜세요).",
+                "オンにすると、Fn+R を押したときに {hz} Hz を飛ばします (高いリフレッシュレートに固定するには 60 Hz をオンにします)。",
+                "เมื่อเปิด การกด Fn+R จะข้าม {hz} Hz (เปิดรายการ 60 Hz หากต้องการล็อกจอไว้ที่อัตรารีเฟรชสูง)",
+            ])
+            .replace("{hz}", &hz.to_string());
             let mut item = toggle(format!("exclude-hz-{hz}"), "\u{E7F4}", title, msg, excluded.contains(&hz));
-            item.hint = tr(
-                lang,
-                "Fn+F9 also opens Lenovo Toolkit from the system tray.",
+            item.hint = lang.pick([
                 "Phím tắt Fn+F9 cũng được hỗ trợ để mở nhanh cửa sổ ứng dụng từ khay hệ thống.",
-            );
+                "Fn+F9 also opens Lenovo Toolkit from the system tray.",
+                "也可以按 Fn+F9 从系统托盘打开 Lenovo Toolkit。",
+                "Fn+F9를 눌러도 시스템 트레이에서 Lenovo Toolkit을 열 수 있습니다.",
+                "Fn+F9 でもシステムトレイから Lenovo Toolkit を開けます。",
+                "กด Fn+F9 เพื่อเปิด Lenovo Toolkit จากถาดระบบได้เช่นกัน",
+            ]);
             smartkeys.push(item);
         }
     }
@@ -677,12 +854,15 @@ fn build_groups(
             let mut pm = combo(
                 "powermode",
                 "\u{E945}",
-                tr(lang, "Power Mode", "Chế độ nguồn"),
-                tr(
-                    lang,
-                    "Change performance mode. Performance mode can also be changed with Fn+Q.",
+                lang.pick(["Chế độ nguồn", "Power Mode", "电源模式", "전원 모드", "電源モード", "โหมดพลังงาน"]),
+                lang.pick([
                     "Chuyển chế độ hiệu năng. Có thể bấm tổ hợp phím Fn+Q để đổi nhanh.",
-                ),
+                    "Change performance mode. Performance mode can also be changed with Fn+Q.",
+                    "切换性能模式，也可以按 Fn+Q 切换。",
+                    "성능 모드를 바꿉니다. Fn+Q로도 바꿀 수 있습니다.",
+                    "パフォーマンスモードを切り替えます。Fn+Q でも切り替えられます。",
+                    "เปลี่ยนโหมดประสิทธิภาพ กด Fn+Q เพื่อเปลี่ยนได้เช่นกัน",
+                ]),
                 modes.iter().map(|m| power_label_tr(*m, lang).to_string()).collect(),
                 current_mode.map_or_else(|| DASH.to_string(), |m| power_label_tr(m, lang).to_string()),
             );
@@ -691,6 +871,7 @@ fn build_groups(
                 && info.is_some_and(|i| i.properties.god_mode_platform == Some(GodModePlatform::Legion));
             if ai_gear || custom_gear {
                 pm.kind = 2;
+                pm.on = custom_gear;
             }
             power_items.push(pm);
         }
@@ -703,12 +884,22 @@ fn build_groups(
                 power_items.push(combo(
                     "itsmode",
                     "\u{E945}",
-                    tr(lang, "Thermal Mode (ITS)", "Chế độ nhiệt & quạt (ITS)"),
-                    tr(
-                        lang,
-                        "Change official Lenovo Intelligent Cooling thermal & fan profile via EnergyDrv.",
+                    lang.pick([
+                        "Chế độ nhiệt & quạt (ITS)",
+                        "Thermal Mode (ITS)",
+                        "散热模式 (ITS)",
+                        "냉각 모드(ITS)",
+                        "冷却モード (ITS)",
+                        "โหมดระบายความร้อน (ITS)",
+                    ]),
+                    lang.pick([
                         "Chuyển chế độ tản nhiệt và quạt chính hãng Lenovo Intelligent Cooling qua EnergyDrv.",
-                    ),
+                        "Change official Lenovo Intelligent Cooling thermal & fan profile via EnergyDrv.",
+                        "通过 EnergyDrv 切换 Lenovo 官方智能散热和风扇方案。",
+                        "EnergyDrv를 통해 Lenovo 공식 지능형 냉각 및 팬 프로필을 바꿉니다.",
+                        "EnergyDrv 経由で Lenovo 公式のインテリジェント冷却とファンのプロファイルを切り替えます。",
+                        "เปลี่ยนโปรไฟล์ระบายความร้อนและพัดลม Intelligent Cooling ของ Lenovo ผ่าน EnergyDrv",
+                    ]),
                     modes.iter().map(|m| its_label_tr(*m, lang).to_string()).collect(),
                     cur.map_or_else(|| DASH.to_string(), |m| its_label_tr(m, lang).to_string()),
                 ));
@@ -717,12 +908,15 @@ fn build_groups(
                 power_items.push(combo(
                     "winpowermode",
                     "\u{E945}",
-                    tr(lang, "Power Mode", "Chế độ nguồn"),
-                    tr(
-                        lang,
-                        "Change Windows Power Mode (synced automatically with Lenovo Intelligent Thermal Solution).",
+                    lang.pick(["Chế độ nguồn", "Power Mode", "电源模式", "전원 모드", "電源モード", "โหมดพลังงาน"]),
+                    lang.pick([
                         "Chuyển chế độ nguồn Windows (tự động đồng bộ vào dịch vụ tản nhiệt chính hãng Lenovo).",
-                    ),
+                        "Change Windows Power Mode (synced automatically with Lenovo Intelligent Thermal Solution).",
+                        "切换 Windows 电源模式（自动与 Lenovo 智能散热方案同步）。",
+                        "Windows 전원 모드를 바꿉니다(Lenovo 지능형 냉각 솔루션과 자동 동기화).",
+                        "Windows の電源モードを切り替えます (Lenovo の冷却サービスと自動的に同期)。",
+                        "เปลี่ยนโหมดพลังงานของ Windows (ซิงค์กับระบบระบายความร้อนของ Lenovo โดยอัตโนมัติ)",
+                    ]),
                     win_power_options(lang),
                     cur.map_or_else(|| DASH.to_string(), |m| win_power_label_tr(m, lang).to_string()),
                 ));
@@ -733,12 +927,22 @@ fn build_groups(
             power_items.push(combo(
                 "winpowermode",
                 "\u{E945}",
-                tr(lang, "Power Mode (ThinkPad)", "Chế độ nguồn (ThinkPad)"),
-                tr(
-                    lang,
-                    "Change Windows Power Mode synced directly with Lenovo IBMPmDrv / Intelligent Thermal Solution.",
+                lang.pick([
+                    "Chế độ nguồn (ThinkPad)",
+                    "Power Mode (ThinkPad)",
+                    "电源模式 (ThinkPad)",
+                    "전원 모드(ThinkPad)",
+                    "電源モード (ThinkPad)",
+                    "โหมดพลังงาน (ThinkPad)",
+                ]),
+                lang.pick([
                     "Chuyển chế độ nguồn Windows đồng bộ trực tiếp vào driver chính hãng IBMPmDrv / tản nhiệt ThinkPad.",
-                ),
+                    "Change Windows Power Mode synced directly with Lenovo IBMPmDrv / Intelligent Thermal Solution.",
+                    "切换 Windows 电源模式，直接与 Lenovo IBMPmDrv / 智能散热方案同步。",
+                    "Windows 전원 모드를 바꾸고 Lenovo IBMPmDrv / 지능형 냉각 솔루션과 바로 동기화합니다.",
+                    "Windows の電源モードを切り替え、Lenovo IBMPmDrv / 冷却サービスと直接同期します。",
+                    "เปลี่ยนโหมดพลังงานของ Windows โดยซิงค์กับ Lenovo IBMPmDrv / ระบบระบายความร้อนโดยตรง",
+                ]),
                 win_power_options(lang),
                 cur.map_or_else(|| DASH.to_string(), |m| win_power_label_tr(m, lang).to_string()),
             ));
@@ -749,8 +953,15 @@ fn build_groups(
         power_items.push(combo(
             "batterymode",
             "\u{E83E}",
-            tr(lang, "Battery Mode", "Chế độ pin"),
-            tr(lang, "Choose how the battery is charged.", "Chọn chế độ sạc và bảo vệ tuổi thọ pin."),
+            lang.pick(["Chế độ pin", "Battery Mode", "电池模式", "배터리 모드", "バッテリーモード", "โหมดแบตเตอรี่"]),
+            lang.pick([
+                "Chọn chế độ sạc và bảo vệ tuổi thọ pin.",
+                "Choose how the battery is charged.",
+                "选择电池的充电方式。",
+                "배터리 충전 방식을 선택합니다.",
+                "バッテリーの充電方法を選択します。",
+                "เลือกวิธีชาร์จแบตเตอรี่",
+            ]),
             battery_options(lang),
             dev.and_then(|d| battery::get(d).ok()).map_or_else(|| DASH.to_string(), |b| battery_label_tr(b, lang).to_string()),
         ));
@@ -759,27 +970,37 @@ fn build_groups(
         let th = threshold::get().ok();
         let enabled = th.is_some_and(|t| t.enabled);
         let desc = match th {
-            Some(t) => match lang {
-                Lang::En => format!(
-                    "Limit battery charging via official IBMPmDrv (start at {}%, stop at {}%).",
-                    t.start, t.stop
-                ),
-                Lang::Vi => format!(
-                    "Giới hạn ngưỡng sạc pin qua driver chính hãng IBMPmDrv (bắt đầu {}%, dừng {}%).",
-                    t.start, t.stop
-                ),
-            },
-            None => tr(
-                lang,
-                "Limit battery charging via official IBMPmDrv (75%–80%).",
+            Some(t) => lang.pick([
+                "Giới hạn ngưỡng sạc pin qua driver chính hãng IBMPmDrv (bắt đầu {start}%, dừng {stop}%).",
+                "Limit battery charging via official IBMPmDrv (start at {start}%, stop at {stop}%).",
+                "通过官方 IBMPmDrv 限制电池充电（{start}% 开始，{stop}% 停止）。",
+                "공식 IBMPmDrv로 배터리 충전을 제한합니다({start}%에서 시작, {stop}%에서 중지).",
+                "公式の IBMPmDrv でバッテリーの充電を制限します ({start}% で開始、{stop}% で停止)。",
+                "จำกัดการชาร์จแบตเตอรี่ผ่าน IBMPmDrv ของ Lenovo (เริ่มที่ {start}% หยุดที่ {stop}%)",
+            ])
+            .replace("{start}", &t.start.to_string())
+            .replace("{stop}", &t.stop.to_string()),
+            None => lang.pick([
                 "Giới hạn ngưỡng sạc pin qua driver chính hãng IBMPmDrv (75%–80%).",
-            )
+                "Limit battery charging via official IBMPmDrv (75%–80%).",
+                "通过官方 IBMPmDrv 限制电池充电 (75%–80%)。",
+                "공식 IBMPmDrv로 배터리 충전을 제한합니다(75%–80%).",
+                "公式の IBMPmDrv でバッテリーの充電を制限します (75%–80%)。",
+                "จำกัดการชาร์จแบตเตอรี่ผ่าน IBMPmDrv ของ Lenovo (75%–80%)",
+            ])
             .to_string(),
         };
         power_items.push(toggle(
             "chargethreshold",
             "\u{E83E}",
-            tr(lang, "Battery Charge Threshold", "Ngưỡng bảo vệ sạc pin"),
+            lang.pick([
+                "Ngưỡng bảo vệ sạc pin",
+                "Battery Charge Threshold",
+                "电池充电阈值",
+                "배터리 충전 한도",
+                "バッテリー充電しきい値",
+                "เกณฑ์การชาร์จแบตเตอรี่",
+            ]),
             desc,
             enabled,
         ));
@@ -788,12 +1009,15 @@ fn build_groups(
         power_items.push(toggle(
             "nightcharge",
             "\u{E708}",
-            tr(lang, "Overnight Battery Charging", "Sạc pin qua đêm"),
-            tr(
-                lang,
-                "When enabled, this device will charge to 80% when plugged in overnight and finish charging to 100% by the time you use this device in the morning.",
+            lang.pick(["Sạc pin qua đêm", "Overnight Battery Charging", "夜间充电", "야간 충전", "夜間充電", "ชาร์จข้ามคืน"]),
+            lang.pick([
                 "Khi bật, máy giữ mức sạc 80% ban đêm và tự sạc đầy 100% trước khi bạn dùng vào buổi sáng.",
-            ),
+                "When enabled, this device will charge to 80% when plugged in overnight and finish charging to 100% by the time you use this device in the morning.",
+                "启用后，夜间接通电源时先充到 80%，并在早晨使用前充到 100%。",
+                "켜면 밤새 전원에 연결해 둘 때 80%까지 충전하고, 아침에 사용하기 전에 100%까지 충전합니다.",
+                "オンにすると、夜間の接続中は 80% まで充電し、朝使う前に 100% まで充電します。",
+                "เมื่อเปิด เครื่องจะชาร์จถึง 80% ในตอนกลางคืน แล้วชาร์จต่อจนเต็ม 100% ก่อนคุณใช้งานตอนเช้า",
+            ]),
             dev.and_then(|d| energy::night_charge_get(d).ok()).unwrap_or(false),
         ));
     }
@@ -801,12 +1025,15 @@ fn build_groups(
         power_items.push(combo(
             "usb",
             "\u{E88E}",
-            tr(lang, "Always on USB", "Luôn bật sạc USB"),
-            tr(
-                lang,
-                "Charge USB devices, when the laptop is off, sleeping or hibernated.",
+            lang.pick(["Luôn bật sạc USB", "Always on USB", "USB 持续供电", "USB 상시 충전", "USB 常時給電", "จ่ายไฟ USB ตลอดเวลา"]),
+            lang.pick([
                 "Cấp nguồn sạc cho thiết bị USB ngay cả khi tắt máy, ngủ hoặc ngủ đông.",
-            ),
+                "Charge USB devices, when the laptop is off, sleeping or hibernated.",
+                "笔记本关机、睡眠或休眠时仍可为 USB 设备充电。",
+                "노트북이 꺼져 있거나 절전 또는 최대 절전 상태일 때도 USB 장치를 충전합니다.",
+                "電源オフ、スリープ、休止状態でも USB デバイスを充電します。",
+                "ชาร์จอุปกรณ์ USB ได้แม้ปิดเครื่อง สลีป หรือไฮเบอร์เนต",
+            ]),
             usb_options(lang),
             dev.and_then(|d| energy::usb_get(d).ok()).map_or_else(|| DASH.to_string(), |u| usb_label_tr(u, lang).to_string()),
         ));
@@ -823,40 +1050,77 @@ fn build_groups(
             let mut gm = combo(
                 "hybridmode",
                 "\u{E7F4}",
-                tr(lang, "GPU Working Mode", "Chế độ hoạt động GPU"),
-                tr(
-                    lang,
-                    "Select GPU operating mode based on your computer's usage and power conditions.",
+                lang.pick([
+                    "Chế độ hoạt động GPU",
+                    "GPU Working Mode",
+                    "显卡工作模式",
+                    "GPU 작동 모드",
+                    "GPU 動作モード",
+                    "โหมดการทำงานของ GPU",
+                ]),
+                lang.pick([
                     "Chọn chế độ vận hành giữa card tích hợp (iGPU) và card rời (dGPU).",
-                ),
+                    "Select GPU operating mode based on your computer's usage and power conditions.",
+                    "根据使用情况和供电状态选择显卡工作模式。",
+                    "사용 환경과 전원 상태에 맞는 GPU 작동 모드를 선택합니다.",
+                    "用途と電源の状態に合わせて GPU の動作モードを選択します。",
+                    "เลือกโหมดการทำงานของ GPU ตามการใช้งานและแหล่งจ่ายไฟ",
+                ]),
                 hmodes.iter().map(|m| hybrid_label_tr(*m, lang).to_string()).collect(),
                 cur_hybrid.map_or_else(|| DASH.to_string(), |m| hybrid_label_tr(m, lang).to_string()),
             );
-            gm.hint = tr(
-                lang,
-                "Switching modes may require restart.",
+            gm.hint = lang.pick([
                 "Chuyển chế độ Hybrid / dGPU có thể cần khởi động lại máy.",
-            );
+                "Switching modes may require restart.",
+                "切换模式可能需要重启电脑。",
+                "모드를 바꾸면 다시 시작해야 할 수 있습니다.",
+                "モードの切り替えには再起動が必要な場合があります。",
+                "การสลับโหมดอาจต้องรีสตาร์ตเครื่อง",
+            ]);
             graphics.push(gm);
         }
         // Như DiscreteGPUControl của bản gốc: dòng trạng thái và nút "Ngắt kích hoạt", nút chỉ bấm được khi card đang chạy.
         let dgpu_state = if loading {
-            tr(lang, "Reading...", "Đang đọc thông tin...")
+            lang.pick(["Đang đọc thông tin...", "Reading...", "正在读取...", "읽는 중...", "読み込み中...", "กำลังอ่านข้อมูล..."])
         } else if dgpu_awake {
-            tr(lang, "Status: Active", "Trạng thái: Đang hoạt động")
+            lang.pick([
+                "Trạng thái: Đang hoạt động",
+                "Status: Active",
+                "状态：运行中",
+                "상태: 작동 중",
+                "状態: 動作中",
+                "สถานะ: กำลังทำงาน",
+            ])
         } else {
-            tr(lang, "Status: Powered off", "Trạng thái: Đã tắt nguồn")
+            lang.pick([
+                "Trạng thái: Đã tắt nguồn",
+                "Status: Powered off",
+                "状态：已断电",
+                "상태: 전원 꺼짐",
+                "状態: 電源オフ",
+                "สถานะ: ปิดไฟแล้ว",
+            ])
         };
         let mut dgpu = button(
             "dgpu",
             "\u{E950}",
-            tr(lang, "Discrete GPU", "Card đồ họa rời (dGPU)"),
-            tr(
-                lang,
-                "Disable discrete GPU, if it is active unnecessarily.",
+            lang.pick([
+                "Card đồ họa rời (dGPU)",
+                "Discrete GPU",
+                "独立显卡 (dGPU)",
+                "외장 GPU(dGPU)",
+                "専用 GPU (dGPU)",
+                "การ์ดจอแยก (dGPU)",
+            ]),
+            lang.pick([
                 "Ngắt card đồ họa rời khi nó đang chạy mà không cần dùng.",
-            ),
-            tr(lang, "Deactivate", "Ngắt kích hoạt"),
+                "Disable discrete GPU, if it is active unnecessarily.",
+                "独立显卡无需运行却处于活动状态时，将其停用。",
+                "외장 GPU가 불필요하게 작동 중이면 끕니다.",
+                "不要なのに専用 GPU が動作しているときに停止します。",
+                "หยุดการ์ดจอแยกเมื่อทำงานอยู่โดยไม่จำเป็น",
+            ]),
+            lang.pick(["Ngắt kích hoạt", "Deactivate", "停用", "비활성화", "停止", "หยุดทำงาน"]),
             dgpu_awake && !loading,
         );
         dgpu.hint = dgpu_state;
@@ -865,12 +1129,15 @@ fn build_groups(
             graphics.push(toggle(
                 "gpu-oc",
                 "\u{E945}",
-                tr(lang, "Overclock GPU", "Ép xung GPU"),
-                tr(
-                    lang,
-                    "Increase performance by overclocking discrete GPU.",
+                lang.pick(["Ép xung GPU", "Overclock GPU", "显卡超频", "GPU 오버클럭", "GPU オーバークロック", "โอเวอร์คล็อก GPU"]),
+                lang.pick([
                     "Tăng hiệu năng xử lý đồ họa bằng cách ép xung card rời.",
-                ),
+                    "Increase performance by overclocking discrete GPU.",
+                    "对独立显卡超频以提升性能。",
+                    "외장 GPU를 오버클럭해 성능을 높입니다.",
+                    "専用 GPU をオーバークロックして性能を上げます。",
+                    "เพิ่มประสิทธิภาพด้วยการโอเวอร์คล็อกการ์ดจอแยก",
+                ]),
                 settings::flag(settings::GPU_OVERCLOCK_ENABLED, false),
             ));
         }
@@ -883,12 +1150,15 @@ fn build_groups(
         display.push(combo(
             "refreshrate",
             "\u{E7F4}",
-            tr(lang, "Refresh Rate", "Tần số quét màn hình"),
-            tr(
-                lang,
-                "Change refresh rate of the built-in display. You can also use Fn+R shortcut.",
+            lang.pick(["Tần số quét màn hình", "Refresh Rate", "刷新率", "화면 주사율", "リフレッシュレート", "อัตรารีเฟรช"]),
+            lang.pick([
                 "Đổi tần số quét của màn hình tích hợp. Có thể bấm tổ hợp phím Fn+R để chuyển nhanh.",
-            ),
+                "Change refresh rate of the built-in display. You can also use Fn+R shortcut.",
+                "更改内置屏幕的刷新率，也可以按 Fn+R 切换。",
+                "내장 화면의 주사율을 바꿉니다. Fn+R로도 바꿀 수 있습니다.",
+                "内蔵ディスプレイのリフレッシュレートを変更します。Fn+R でも切り替えられます。",
+                "เปลี่ยนอัตรารีเฟรชของจอในตัว กด Fn+R เพื่อเปลี่ยนได้เช่นกัน",
+            ]),
             rates.iter().map(|hz| format!("{hz} Hz")).collect(),
             format!("{cur_hz} Hz"),
         ));
@@ -897,12 +1167,22 @@ fn build_groups(
         display.push(toggle(
             "overdrive",
             "\u{E706}",
-            tr(lang, "Over Drive", "Tăng tốc màn hình (Over Drive)"),
-            tr(
-                lang,
-                "Improve response time of the built-in display.",
+            lang.pick([
+                "Tăng tốc màn hình (Over Drive)",
+                "Over Drive",
+                "屏幕加速 (Over Drive)",
+                "오버드라이브",
+                "オーバードライブ",
+                "Over Drive",
+            ]),
+            lang.pick([
                 "Giảm thời gian phản hồi điểm ảnh của màn hình tích hợp.",
-            ),
+                "Improve response time of the built-in display.",
+                "缩短内置屏幕的响应时间。",
+                "내장 화면의 응답 속도를 높입니다.",
+                "内蔵ディスプレイの応答速度を上げます。",
+                "ลดเวลาตอบสนองของจอในตัว",
+            ]),
             wmi.and_then(|w| gamezone::get_with(w, Feature::OverDrive).ok()).is_some_and(|v| v == 1),
         ));
     }
@@ -912,12 +1192,15 @@ fn build_groups(
         other.push(combo(
             "kbd",
             "\u{E765}",
-            tr(lang, "Keyboard backlight", "Đèn nền bàn phím"),
-            tr(
-                lang,
-                "You can change brightness with Fn+Space.",
+            lang.pick(["Đèn nền bàn phím", "Keyboard backlight", "键盘背光", "키보드 백라이트", "キーボードバックライト", "ไฟคีย์บอร์ด"]),
+            lang.pick([
                 "Có thể đổi nhanh độ sáng đèn phím bằng tổ hợp Fn+Space.",
-            ),
+                "You can change brightness with Fn+Space.",
+                "也可以按 Fn+空格键调节亮度。",
+                "Fn+Space로 밝기를 바꿀 수 있습니다.",
+                "Fn+Space で明るさを変更できます。",
+                "กด Fn+Space เพื่อเปลี่ยนความสว่างได้",
+            ]),
             kbd_options_tr(sup.kbd_max, lang),
             dev.and_then(|d| energy::kbd_get(d).ok()).map_or_else(|| DASH.to_string(), |l| kbd_label_tr(l, lang).to_string()),
         ));
@@ -928,12 +1211,22 @@ fn build_groups(
             other.push(toggle(
                 "logo",
                 "\u{E706}",
-                tr(lang, "Panel logo backlight", "Đèn logo nắp máy"),
-                tr(
-                    lang,
-                    "Turn on or off the backlight on the lid of the laptop.",
+                lang.pick([
+                    "Đèn logo nắp máy",
+                    "Panel logo backlight",
+                    "A 面 Logo 灯",
+                    "덮개 로고 조명",
+                    "天板ロゴライト",
+                    "ไฟโลโก้ฝาหลัง",
+                ]),
+                lang.pick([
                     "Bật hoặc tắt đèn biểu tượng trên mặt lưng màn hình.",
-                ),
+                    "Turn on or off the backlight on the lid of the laptop.",
+                    "打开或关闭笔记本顶盖上的灯。",
+                    "노트북 덮개의 조명을 켜거나 끕니다.",
+                    "ノート PC の天板のライトをオン・オフします。",
+                    "เปิดหรือปิดไฟบนฝาหลังของเครื่อง",
+                ]),
                 on(Light::Logo),
             ));
         }
@@ -941,12 +1234,15 @@ fn build_groups(
             other.push(toggle(
                 "ports",
                 "\u{E88E}",
-                tr(lang, "Ports backlight", "Đèn cổng kết nối sau máy"),
-                tr(
-                    lang,
-                    "Turn on or off backlight of the ports on the back of the laptop.",
+                lang.pick(["Đèn cổng kết nối sau máy", "Ports backlight", "接口背光", "포트 조명", "ポートライト", "ไฟพอร์ต"]),
+                lang.pick([
                     "Bật hoặc tắt đèn chiếu sáng các cổng kết nối phía sau máy.",
-                ),
+                    "Turn on or off backlight of the ports on the back of the laptop.",
+                    "打开或关闭笔记本后部接口的灯。",
+                    "노트북 뒷면 포트의 조명을 켜거나 끕니다.",
+                    "ノート PC 背面のポートのライトをオン・オフします。",
+                    "เปิดหรือปิดไฟที่พอร์ตด้านหลังเครื่อง",
+                ]),
                 on(Light::Ports),
             ));
         }
@@ -955,8 +1251,15 @@ fn build_groups(
         other.push(toggle(
             "touchpad",
             "\u{E772}",
-            tr(lang, "Touchpad Lock", "Khóa Touchpad"),
-            tr(lang, "Disable touchpad.", "Vô hiệu hóa bàn di chuột cảm ứng."),
+            lang.pick(["Khóa Touchpad", "Touchpad Lock", "触摸板锁定", "터치패드 잠금", "タッチパッドロック", "ล็อกทัชแพด"]),
+            lang.pick([
+                "Vô hiệu hóa bàn di chuột cảm ứng.",
+                "Disable touchpad.",
+                "禁用触摸板。",
+                "터치패드를 사용하지 않습니다.",
+                "タッチパッドを無効にします。",
+                "ปิดใช้งานทัชแพด",
+            ]),
             wmi.and_then(|w| gamezone::get_with(w, Feature::TouchpadLock).ok()).is_some_and(|v| v == 1),
         ));
     }
@@ -964,12 +1267,15 @@ fn build_groups(
         other.push(toggle(
             "fnlock",
             "\u{E765}",
-            tr(lang, "Fn Lock", "Khóa phím Fn"),
-            tr(
-                lang,
-                "Use secondary functions of F1-F12 keys without holding Fn key.",
+            lang.pick(["Khóa phím Fn", "Fn Lock", "Fn 锁定", "Fn 잠금", "Fn ロック", "ล็อกปุ่ม Fn"]),
+            lang.pick([
                 "Sử dụng chức năng phụ của dãy phím F1-F12 mà không cần giữ phím Fn.",
-            ),
+                "Use secondary functions of F1-F12 keys without holding Fn key.",
+                "无需按住 Fn 键即可使用 F1-F12 的第二功能。",
+                "Fn 키를 누르지 않고 F1-F12의 보조 기능을 사용합니다.",
+                "Fn キーを押さずに F1～F12 の第 2 機能を使用します。",
+                "ใช้ฟังก์ชันรองของปุ่ม F1-F12 โดยไม่ต้องกด Fn ค้าง",
+            ]),
             dev.zip(info)
                 .and_then(|(d, i)| energy::fn_lock_get(d).ok().map(|hw| energy::fn_lock_translate(i.series, hw)))
                 .unwrap_or(false),
@@ -979,12 +1285,22 @@ fn build_groups(
         other.push(toggle(
             "winkey",
             "\u{E765}",
-            tr(lang, "Windows Key Lock", "Khóa phím Windows"),
-            tr(
-                lang,
-                "Only works on built-in keyboard.",
+            lang.pick([
+                "Khóa phím Windows",
+                "Windows Key Lock",
+                "Windows 键锁定",
+                "Windows 키 잠금",
+                "Windows キーロック",
+                "ล็อกปุ่ม Windows",
+            ]),
+            lang.pick([
                 "Khóa phím Windows để tránh bấm nhầm khi chơi game (chỉ áp dụng cho bàn phím máy).",
-            ),
+                "Only works on built-in keyboard.",
+                "仅对内置键盘有效。",
+                "내장 키보드에만 적용됩니다.",
+                "内蔵キーボードでのみ有効です。",
+                "ใช้ได้กับคีย์บอร์ดในตัวเท่านั้น",
+            ]),
             wmi.and_then(|w| gamezone::get_with(w, Feature::WinKey).ok()).is_some_and(|v| v == 1),
         ));
     }
@@ -1008,9 +1324,23 @@ type BatteryRows = Vec<(&'static str, &'static str, String)>;
 /// `bat` là (phần trăm, đang cắm sạc, đang sạc); trả về (phần trăm, trạng thái, cảnh báo, hàng chi tiết).
 fn plain_battery(bat: Option<(Option<u8>, bool, bool)>, lang: Lang) -> (String, String, String, Option<BatteryRows>) {
     let status = match bat {
-        Some((_, true, true)) => tr(lang, "Connected, charging...", "Đã cắm sạc, đang sạc..."),
-        Some((_, true, false)) => tr(lang, "Connected, not charging", "Đã cắm sạc, không sạc"),
-        Some(_) => tr(lang, "Discharging", "Đang dùng pin"),
+        Some((_, true, true)) => lang.pick([
+            "Đã cắm sạc, đang sạc...",
+            "Connected, charging...",
+            "已接通电源，正在充电...",
+            "전원 연결됨, 충전 중...",
+            "電源接続、充電中...",
+            "เสียบปลั๊กแล้ว กำลังชาร์จ...",
+        ]),
+        Some((_, true, false)) => lang.pick([
+            "Đã cắm sạc, không sạc",
+            "Connected, not charging",
+            "已接通电源，未充电",
+            "전원 연결됨, 충전 안 함",
+            "電源接続、充電していません",
+            "เสียบปลั๊กแล้ว ไม่ได้ชาร์จ",
+        ]),
+        Some(_) => lang.pick(["Đang dùng pin", "Discharging", "正在使用电池", "배터리 사용 중", "バッテリー使用中", "กำลังใช้แบตเตอรี่"]),
         None => DASH,
     };
     (percent(bat.and_then(|b| b.0).map(u32::from)), status.into(), String::new(), None)
@@ -1225,7 +1555,14 @@ impl Worker {
         };
         let mem = sysstat::memory().ok();
 
-        let mut lines = vec![lenovo_toolkit::app_title(), format!("{}: {mode}", tr(lang, "Power mode", "Chế độ nguồn"))];
+        let mut lines = vec![lenovo_toolkit::app_title(), format!("{}: {mode}", lang.pick([
+            "Chế độ nguồn",
+            "Power mode",
+            "电源模式",
+            "전원 모드",
+            "電源モード",
+            "โหมดพลังงาน",
+        ]))];
         if self.gaming() {
             lines.push(format!("CPU:  {} · {} · {}", percent(cpu_util), temp(cpu_temp), rpm(cpu_fan)));
             lines.push(format!("GPU:  {} · {} · {}", percent(nv.utilization), temp(gpu_temp), rpm(gpu_fan)));
@@ -1240,15 +1577,15 @@ impl Worker {
         lines.push(match bat {
             Some(b) => {
                 let state = if b.ac_online && b.charging {
-                    tr(lang, "charging", "đang sạc")
+                    lang.pick(["đang sạc", "charging", "充电中", "충전 중", "充電中", "กำลังชาร์จ"])
                 } else if b.ac_online {
                     "AC"
                 } else {
-                    tr(lang, "on battery", "dùng pin")
+                    lang.pick(["dùng pin", "on battery", "使用电池", "배터리 사용", "バッテリー使用", "ใช้แบตเตอรี่"])
                 };
-                format!("{}:  {} · {state}", tr(lang, "Battery", "Pin"), percent(b.percent.map(u32::from)))
+                format!("{}:  {} · {state}", lang.pick(["Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"]), percent(b.percent.map(u32::from)))
             }
-            None => format!("{}:  {DASH}", tr(lang, "Battery", "Pin")),
+            None => format!("{}:  {DASH}", lang.pick(["Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"])),
         });
         tray::show_tooltip(lines);
     }
@@ -1401,19 +1738,32 @@ impl Worker {
         let ranges = editor.ranges.clone();
         let w = self.ensure_wmi().ok_or("WMI connection unavailable")?;
         if power::get_with(w).ok() != Some(PowerMode::GodMode) {
-            self.custom_note = tr(
-                self.lang,
-                "Saved. It will be applied when Custom power mode is active.",
+            self.custom_note = self.lang.pick([
                 "Đã lưu. Thông số sẽ tự áp dụng khi chuyển sang chế độ Custom.",
-            )
+                "Saved. It will be applied when Custom power mode is active.",
+                "已保存，切换到自定义模式后生效。",
+                "저장했습니다. 사용자 지정 모드로 바꾸면 적용됩니다.",
+                "保存しました。カスタムモードに切り替えると適用されます。",
+                "บันทึกแล้ว ค่าจะมีผลเมื่อใช้โหมดกำหนดเอง",
+            ])
             .into();
             return Ok(());
         }
         let warnings = custom::apply(w, &cur, &ranges).map_err(explain)?;
         self.custom_note = if warnings.is_empty() {
-            tr(self.lang, "Applied.", "Đã áp dụng.").into()
+            self.lang.pick(["Đã áp dụng.", "Applied.", "已应用。", "적용했습니다.", "適用しました。", "ใช้ค่าแล้ว"]).into()
         } else {
-            format!("Applied. Not supported by this device: {}", warnings.join("; "))
+            self
+                .lang
+                .pick([
+                    "Đã áp dụng. Máy này không hỗ trợ: {}",
+                    "Applied. Not supported by this device: {}",
+                    "已应用。此设备不支持：{}",
+                    "적용했습니다. 이 장치에서 지원하지 않음: {}",
+                    "適用しました。このデバイスでは非対応: {}",
+                    "ใช้ค่าแล้ว อุปกรณ์นี้ไม่รองรับ: {}",
+                ])
+                .replace("{}", &warnings.join("; "))
         };
         Ok(())
     }
@@ -1503,10 +1853,8 @@ impl Worker {
         let generation = info
             .filter(|i| i.generation > 0)
             .map(|i| {
-                match lang {
-                    Lang::En => format!("Gen {}", i.generation),
-                    Lang::Vi => format!("Thế hệ {}", i.generation),
-                }
+                lang.pick(["Thế hệ {n}", "Gen {n}", "第 {n} 代", "{n}세대", "第 {n} 世代", "รุ่นที่ {n}"])
+                    .replace("{n}", &i.generation.to_string())
             })
             .unwrap_or_default();
 
@@ -1558,10 +1906,16 @@ impl Worker {
         }
 
         let cpu_sub = if hw.cpu_cores > 0 && hw.cpu_threads > 0 {
-            match lang {
-                Lang::En => format!("{} Cores / {} Threads", hw.cpu_cores, hw.cpu_threads),
-                Lang::Vi => format!("{} Nhân / {} Luồng", hw.cpu_cores, hw.cpu_threads),
-            }
+            lang.pick([
+                "{c} Nhân / {t} Luồng",
+                "{c} Cores / {t} Threads",
+                "{c} 核 / {t} 线程",
+                "{c}코어 / {t}스레드",
+                "{c} コア / {t} スレッド",
+                "{c} คอร์ / {t} เธรด",
+            ])
+            .replace("{c}", &hw.cpu_cores.to_string())
+            .replace("{t}", &hw.cpu_threads.to_string())
         } else {
             String::new()
         };
@@ -1571,11 +1925,18 @@ impl Worker {
             .iter()
             .map(|g| {
                 let sub = if g.is_shared {
-                    tr(lang, "Shared / Dynamic", "Chia sẻ / Động").to_string()
+                    lang.pick([
+                        "Chia sẻ / Động",
+                        "Shared / Dynamic",
+                        "共享 / 动态",
+                        "공유 / 동적",
+                        "共有 / 動的",
+                        "ใช้ร่วม / ไดนามิก",
+                    ]).to_string()
                 } else if let Some(v) = g.vram_gb {
                     format!("{v:.1} GB")
                 } else {
-                    tr(lang, "Dedicated GPU", "Card đồ họa rời").to_string()
+                    lang.pick(["Card đồ họa rời", "Dedicated GPU", "独立显卡", "외장 GPU", "専用 GPU", "การ์ดจอแยก"]).to_string()
                 };
                 (g.name.clone(), String::new(), sub)
             })
@@ -1591,10 +1952,9 @@ impl Worker {
                 } else {
                     String::new()
                 };
-                let slot_str = match lang {
-                    Lang::En => format!("Slot {}", r.slot),
-                    Lang::Vi => format!("Khe cắm {}", r.slot),
-                };
+                let slot_str = lang
+                    .pick(["Khe cắm {n}", "Slot {n}", "插槽 {n}", "슬롯 {n}", "スロット {n}", "สล็อต {n}"])
+                    .replace("{n}", &r.slot.to_string());
                 let sub = if r.manufacturer.is_empty() {
                     slot_str
                 } else {
@@ -1613,10 +1973,17 @@ impl Worker {
                 } else {
                     format!("{} {}", d.name, d.label)
                 };
-                let usage = match lang {
-                    Lang::En => format!("{:.1} GB Used / {:.1} GB Total", d.used_gb, d.total_gb),
-                    Lang::Vi => format!("{:.1} GB Đã dùng / {:.1} GB Tổng", d.used_gb, d.total_gb),
-                };
+                let usage = lang
+                    .pick([
+                        "{u} GB Đã dùng / {t} GB Tổng",
+                        "{u} GB Used / {t} GB Total",
+                        "已用 {u} GB / 共 {t} GB",
+                        "{u} GB 사용 / 총 {t} GB",
+                        "使用済み {u} GB / 合計 {t} GB",
+                        "ใช้ไป {u} GB / ทั้งหมด {t} GB",
+                    ])
+                    .replace("{u}", &format!("{:.1}", d.used_gb))
+                    .replace("{t}", &format!("{:.1}", d.total_gb));
                 let frac = if d.total_gb > 0.0 {
                     (d.used_gb / d.total_gb).clamp(0.0, 1.0) as f32
                 } else {
@@ -1630,10 +1997,10 @@ impl Worker {
             .displays
             .iter()
             .map(|m| {
-                let title = match lang {
-                    Lang::En => format!("Display {}: {}", m.index, m.name),
-                    Lang::Vi => format!("Màn hình {}: {}", m.index, m.name),
-                };
+                let title = lang
+                    .pick(["Màn hình {n}: ", "Display {n}: ", "显示器 {n}：", "디스플레이 {n}: ", "ディスプレイ {n}: ", "จอภาพ {n}: "])
+                    .replace("{n}", &m.index.to_string())
+                    + &m.name;
                 let sub = format!("{} × {}  @  {} Hz", m.width, m.height, m.hz);
                 (title, String::new(), sub)
             })
@@ -1713,7 +2080,7 @@ impl Worker {
         let bad = || format!("invalid value '{value}' for {id}");
         match id {
             "lang" => {
-                let l = Lang::parse_label(value).ok_or_else(bad)?;
+                let l = Lang::from_name(value).ok_or_else(bad)?;
                 settings::set_lang(l).map_err(|e| e.to_string())?;
                 self.lang = l;
                 self.settings_due = true;
@@ -1991,21 +2358,21 @@ impl Worker {
         )];
         if pch_temp >= 0 {
             sys_rows.push(row(
-                tr(lang, "PCH Temp", "Nhiệt độ PCH"),
+                lang.pick(["Nhiệt độ PCH", "PCH Temp", "PCH 温度", "PCH 온도", "PCH 温度", "อุณหภูมิ PCH"]),
                 temp(pch_temp),
                 fraction(pch_temp, 100),
             ));
         }
         sys_rows.push(row(
-            tr(lang, "Battery", "Pin"),
+            lang.pick(["Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"]),
             match bat {
                 Some(b) => {
                     let st = if b.ac_online && b.charging {
-                        tr(lang, "Charging", "Đang sạc")
+                        lang.pick(["Đang sạc", "Charging", "充电中", "충전 중", "充電中", "กำลังชาร์จ"])
                     } else if b.ac_online {
                         "AC"
                     } else {
-                        tr(lang, "Battery", "Dùng pin")
+                        lang.pick(["Dùng pin", "Battery", "使用电池", "배터리 사용", "バッテリー使用", "ใช้แบตเตอรี่"])
                     };
                     format!("{} · {st}", percent(b.percent.map(u32::from)))
                 }
@@ -2020,13 +2387,13 @@ impl Worker {
                 subtitle: self.cpu_name.clone(),
                 rows: vec![
                     row(
-                        tr(lang, "Utilization", "Sử dụng"),
+                        lang.pick(["Sử dụng", "Utilization", "使用率", "사용률", "使用率", "การใช้งาน"]),
                         percent(cpu_util),
                         cpu_util.map_or(0.0, |p| p as f32 / 100.0),
                     ),
-                    row(tr(lang, "Temperature", "Nhiệt độ"), temp(cpu_temp), fraction(cpu_temp, 100)),
+                    row(lang.pick(["Nhiệt độ", "Temperature", "温度", "온도", "温度", "อุณหภูมิ"]), temp(cpu_temp), fraction(cpu_temp, 100)),
                     row(
-                        tr(lang, "Fan Speed", "Tốc độ quạt"),
+                        lang.pick(["Tốc độ quạt", "Fan Speed", "风扇转速", "팬 속도", "ファン速度", "ความเร็วพัดลม"]),
                         rpm(cpu_fan),
                         fraction(cpu_fan, self.fan_max.0),
                     ),
@@ -2037,21 +2404,28 @@ impl Worker {
                 subtitle: self.gpu_name.clone(),
                 rows: vec![
                     row(
-                        tr(lang, "Utilization", "Sử dụng"),
+                        lang.pick(["Sử dụng", "Utilization", "使用率", "사용률", "使用率", "การใช้งาน"]),
                         percent(gpu_util),
                         gpu_util.map_or(0.0, |p| p as f32 / 100.0),
                     ),
-                    row(tr(lang, "Temperature", "Nhiệt độ"), temp(gpu_temp), fraction(gpu_temp, 100)),
+                    row(lang.pick(["Nhiệt độ", "Temperature", "温度", "온도", "温度", "อุณหภูมิ"]), temp(gpu_temp), fraction(gpu_temp, 100)),
                     row(
-                        tr(lang, "Fan Speed", "Tốc độ quạt"),
+                        lang.pick(["Tốc độ quạt", "Fan Speed", "风扇转速", "팬 속도", "ファン速度", "ความเร็วพัดลม"]),
                         rpm(gpu_fan),
                         fraction(gpu_fan, self.fan_max.1),
                     ),
                 ],
             },
             SectionSnap {
-                title: tr(lang, "System", "Hệ thống"),
-                subtitle: tr(lang, "Memory & Board", "Bộ nhớ & Bo mạch").into(),
+                title: lang.pick(["Hệ thống", "System", "系统", "시스템", "システム", "ระบบ"]),
+                subtitle: lang.pick([
+                    "Bộ nhớ & Bo mạch",
+                    "Memory & Board",
+                    "内存与主板",
+                    "메모리 및 메인보드",
+                    "メモリとマザーボード",
+                    "หน่วยความจำและเมนบอร์ด",
+                ]).into(),
                 rows: sys_rows,
             },
         ];
@@ -2067,14 +2441,24 @@ impl Worker {
                         .map_or(AdapterStatus::Connected, power::adapter_status_with);
                     let mut warns = Vec::new();
                     if d.is_low_battery {
-                        warns.push(tr(lang, "Battery level low", "Pin yếu"));
+                        warns.push(lang.pick([
+                            "Pin yếu",
+                            "Battery level low",
+                            "电量不足",
+                            "배터리 부족",
+                            "バッテリー残量が少なくなっています",
+                            "แบตเตอรี่อ่อน",
+                        ]));
                     }
                     if adapter == AdapterStatus::ConnectedLowWattage {
-                        warns.push(tr(
-                            lang,
-                            "Low wattage charger connected",
+                        warns.push(lang.pick([
                             "Đang cắm bộ sạc công suất thấp",
-                        ));
+                            "Low wattage charger connected",
+                            "已连接低功率充电器",
+                            "저전력 충전기 연결됨",
+                            "低出力の充電器を接続中",
+                            "เสียบที่ชาร์จกำลังไฟต่ำอยู่",
+                        ]));
                     }
                     if let Some(rate) = d.rate_mw {
                         self.history.push_rate(now, rate);
@@ -2151,7 +2535,7 @@ impl Worker {
         let battery_chart = if battery_rows.is_some() { self.history.chart(now) } else { None };
 
         Snapshot {
-            vi: lang == Lang::Vi,
+            lang,
             custom: self.custom_snap(),
             device_info,
             settings_items,
@@ -2178,8 +2562,7 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 /// Đưa biểu đồ pin vào giao diện; `None` (chưa đủ dữ liệu) trả biểu đồ về trạng thái trống.
-fn apply_battery_chart(ui: &AppWindow, chart: Option<&Chart>, vi: bool) {
-    let lang = if vi { Lang::Vi } else { Lang::En };
+fn apply_battery_chart(ui: &AppWindow, chart: Option<&Chart>, lang: Lang) {
     let (line, area, spark) = chart.map_or_else(Default::default, |c| (c.line.clone(), c.area.clone(), c.spark.clone()));
     ui.set_battery_chart_line(line.into());
     ui.set_battery_chart_area(area.into());
@@ -2224,7 +2607,8 @@ fn to_sub_items(v: Vec<(String, String, String)>) -> ModelRc<SubItem> {
 }
 
 fn push(ui: &AppWindow, s: Snapshot) {
-    ui.set_vi(s.vi);
+    let l = ui.global::<L>();
+    l.set_lang(s.lang as i32);
     ui.set_model_name(s.model.into());
     ui.set_status(s.status.into());
     ui.set_device_notice(s.notice.into());
@@ -2247,7 +2631,7 @@ fn push(ui: &AppWindow, s: Snapshot) {
                 .collect(),
         ));
         ui.set_battery_health(s.battery_health);
-        apply_battery_chart(ui, s.battery_chart.as_ref(), s.vi);
+        apply_battery_chart(ui, s.battery_chart.as_ref(), s.lang);
     }
     ui.set_sensor_sections(model(
         s.sensor_sections
@@ -2386,9 +2770,9 @@ fn skeleton(lang: Lang) -> Snapshot {
         rows: labels.into_iter().map(|l| row(l, DASH, 0.0)).collect(),
     };
     let (util, temp_l, fan) = (
-        tr(lang, "Utilization", "Sử dụng"),
-        tr(lang, "Temperature", "Nhiệt độ"),
-        tr(lang, "Fan Speed", "Tốc độ quạt"),
+        lang.pick(["Sử dụng", "Utilization", "使用率", "사용률", "使用率", "การใช้งาน"]),
+        lang.pick(["Nhiệt độ", "Temperature", "温度", "온도", "温度", "อุณหภูมิ"]),
+        lang.pick(["Tốc độ quạt", "Fan Speed", "风扇转速", "팬 속도", "ファン速度", "ความเร็วพัดลม"]),
     );
     // Nhãn trang Pin lấy từ chính hàm dựng hàng thật; chỉ thay giá trị bằng "-".
     let blank = BatteryDetail {
@@ -2409,12 +2793,26 @@ fn skeleton(lang: Lang) -> Snapshot {
         first_use_date: Some(String::new()),
     };
     Snapshot {
-        vi: lang == Lang::Vi,
+        lang,
         model: "Lenovo".into(),
         sensor_sections: vec![
             sensors("CPU", String::new(), vec![util, temp_l, fan]),
             sensors("GPU", String::new(), vec![util, temp_l, fan]),
-            sensors(tr(lang, "System", "Hệ thống"), tr(lang, "Memory & Board", "Bộ nhớ & Bo mạch").into(), vec!["RAM", tr(lang, "Battery", "Pin")]),
+            sensors(lang.pick(["Hệ thống", "System", "系统", "시스템", "システム", "ระบบ"]), lang.pick([
+                "Bộ nhớ & Bo mạch",
+                "Memory & Board",
+                "内存与主板",
+                "메모리 및 메인보드",
+                "メモリとマザーボード",
+                "หน่วยความจำและเมนบอร์ด",
+            ]).into(), vec!["RAM", lang.pick([
+                "Pin",
+                "Battery",
+                "电池",
+                "배터리",
+                "バッテリー",
+                "แบตเตอรี่",
+            ])]),
         ],
         groups: Some(build_groups(lang, None, None, None, &Support::placeholder(), false, None, false, false, true)),
         battery_percent: DASH.into(),
@@ -2515,6 +2913,7 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     };
     let ui = AppWindow::new()?;
+    ui.global::<L>().set_fonts(model(Lang::ALL.map(|l| l.font().into()).to_vec()));
     ui.window().set_size(slint::LogicalSize::new(980.0, 720.0));
     ui.set_app_title(lenovo_toolkit::app_title().into());
     let (tx, rx) = mpsc::channel::<Cmd>();

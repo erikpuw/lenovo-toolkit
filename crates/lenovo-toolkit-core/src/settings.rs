@@ -2,6 +2,7 @@
 //! `%LOCALAPPDATA%\LenovoLegionToolkit\<tệp>.json`, tên thuộc tính PascalCase, thụt lề.
 //! Đọc-sửa-ghi trên `serde_json::Value` nên giữ nguyên các khóa lạ khi ghi.
 
+use crate::lang::Lang;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -163,46 +164,12 @@ pub fn set_power_sync_mode(mode: PowerSyncMode) -> io::Result<()> {
     set_value_at(&file_path(APP_FILE), POWER_SYNC_MODE, Value::String(mode.label().to_string()))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Lang {
-    #[default]
-    En,
-    Vi,
-}
-
-impl Lang {
-    pub const LABELS: [(Self, &'static str); 2] = [(Self::En, "English"), (Self::Vi, "Tiếng Việt")];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::Vi => "vi",
-        }
-    }
-
-    pub fn from_code(s: &str) -> Self {
-        if s.eq_ignore_ascii_case("vi") || s.eq_ignore_ascii_case("Tiếng Việt") {
-            Self::Vi
-        } else {
-            Self::En
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        Self::LABELS.iter().find(|(l, _)| *l == self).map_or("English", |(_, s)| s)
-    }
-
-    pub fn parse_label(s: &str) -> Option<Self> {
-        Self::LABELS.iter().find(|(_, l)| *l == s).map(|(lang, _)| *lang)
-    }
-}
-
 pub fn lang_at(path: &Path) -> Lang {
     read_object(path)
         .get(LANGUAGE)
         .and_then(Value::as_str)
-        .map(Lang::from_code)
-        .unwrap_or(Lang::En)
+        .and_then(|s| Lang::from_code(s).or_else(|| Lang::from_name(s)))
+        .unwrap_or_default()
 }
 
 pub fn set_lang_at(path: &Path, lang: Lang) -> io::Result<()> {
@@ -335,10 +302,11 @@ mod tests {
     fn language_round_trips_and_defaults_to_english() {
         let p = temp_file("lang");
         assert_eq!(lang_at(&p), Lang::En);
-        set_lang_at(&p, Lang::Vi).unwrap();
-        assert_eq!(lang_at(&p), Lang::Vi);
-        assert_eq!(Lang::parse_label(Lang::Vi.label()), Some(Lang::Vi));
-        assert_eq!(Lang::parse_label(Lang::En.label()), Some(Lang::En));
+        for lang in Lang::ALL {
+            set_lang_at(&p, lang).unwrap();
+            assert_eq!(lang_at(&p), lang);
+            assert_eq!(Lang::from_name(lang.name()), Some(lang));
+        }
     }
 
     #[test]

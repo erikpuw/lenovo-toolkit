@@ -29,7 +29,7 @@
 | Phần mềm Lenovo | Có thể vô hiệu hóa Vantage, Legion Zone, Legion Space và dịch vụ phím nóng Lenovo. Ứng dụng áp dụng lại lựa chọn này mỗi lần khởi động. |
 | Khay hệ thống | Rê chuột hiện chế độ nguồn, CPU, GPU, RAM, quạt và pin. Menu chuột phải đổi chế độ nguồn. Cửa sổ ẩn xuống khay thì ngừng đọc cảm biến và trả lại bộ nhớ. |
 | Tự chạy cùng Windows | Một tác vụ theo lịch lúc đăng nhập mở ứng dụng ẩn dưới khay. |
-| Ngôn ngữ | Tiếng Việt và tiếng Anh. |
+| Ngôn ngữ | Tiếng Việt, Anh, Trung (giản thể), Hàn, Nhật và Thái, có trong cả ứng dụng lẫn bộ cài. |
 
 ## Máy được hỗ trợ
 

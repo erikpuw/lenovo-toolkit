@@ -7,7 +7,8 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 
 use lenovo_toolkit_core::power::{self, PowerMode};
-use lenovo_toolkit_core::settings::{self, Lang};
+use lenovo_toolkit_core::lang::Lang;
+use lenovo_toolkit_core::settings;
 use windows::Win32::Foundation::{
     COLORREF, CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT,
     POINT, RECT, SIZE, WPARAM,
@@ -166,11 +167,16 @@ fn toast_icon() -> Option<(IconKind, bool)> {
     TOAST_ICON.lock().ok().and_then(|g| *g)
 }
 
-unsafe fn make_font(font_h: i32, face: PCWSTR) -> windows::Win32::Graphics::Gdi::HFONT {
+/// Font chữ của ngôn ngữ đang dùng cho menu, tooltip và thông báo phím.
+fn ui_face() -> HSTRING {
+    HSTRING::from(settings::lang().font())
+}
+
+unsafe fn make_font(font_h: i32, face: &HSTRING) -> windows::Win32::Graphics::Gdi::HFONT {
     unsafe { make_font_w(font_h, face, 400) }
 }
 
-unsafe fn make_font_w(font_h: i32, face: PCWSTR, weight: i32) -> windows::Win32::Graphics::Gdi::HFONT {
+unsafe fn make_font_w(font_h: i32, face: &HSTRING, weight: i32) -> windows::Win32::Graphics::Gdi::HFONT {
     unsafe {
         CreateFontW(
             font_h,
@@ -198,7 +204,7 @@ unsafe fn tip_layout(lines: &[String], icon: bool) -> TipLayout {
         let dpi = GetDeviceCaps(Some(hdc), LOGPIXELSY).max(96);
         let font_h = -(15 * dpi / 96);
         let weight = if icon { 700 } else { 400 };
-        let font = make_font_w(font_h, w!("Segoe UI"), weight);
+        let font = make_font_w(font_h, &ui_face(), weight);
         let old = SelectObject(hdc, HGDIOBJ(font.0));
         let (mut max_w, mut line_h) = (0, 0);
         for l in lines {
@@ -375,7 +381,7 @@ unsafe fn paint_tip(hwnd: HWND) {
             let _ = DeleteObject(HGDIOBJ(border.0));
         }
 
-        let font = make_font_w(l.font_h, w!("Segoe UI"), l.weight);
+        let font = make_font_w(l.font_h, &ui_face(), l.weight);
         let old = SelectObject(hdc, HGDIOBJ(font.0));
         SetBkMode(hdc, TRANSPARENT);
         // Thông báo phím: chữ căn giữa theo chiều dọc, icon bên trái (xanh khi bật, xám khi tắt).
@@ -505,25 +511,24 @@ const MENU_SEP: u32 = 0x004A_4A4A;
 const MENU_ACCENT: u32 = 0x00FF_C24C; // #4CC2FF
 
 /// Các mục menu: điều hướng như bản gốc, chế độ nguồn (dấu ✓ ở chế độ hiện tại, bỏ nếu máy không đọc được), thoát.
-fn build_menu_entries(vi: bool, power: Option<PowerMode>) -> Vec<MenuEntry> {
-    let t = |en: &'static str, vi_text: &'static str| if vi { vi_text } else { en };
+fn build_menu_entries(lang: Lang, power: Option<PowerMode>) -> Vec<MenuEntry> {
     let item = |id, glyph, label| MenuEntry { id, glyph, label, separator: false };
     let sep = || MenuEntry { id: 0, glyph: "", label: "", separator: true };
 
     let mut v = vec![
-        item(ID_DASHBOARD, "\u{E80F}", t("Dashboard", "Trang chủ")),
-        item(ID_BATTERY, "\u{E83F}", t("Battery", "Pin")),
-        item(ID_SETTINGS, "\u{E713}", t("Settings", "Cài đặt")),
+        item(ID_DASHBOARD, "\u{E80F}", lang.pick(["Trang chủ", "Dashboard", "主页", "홈", "ホーム", "หน้าหลัก"])),
+        item(ID_BATTERY, "\u{E83F}", lang.pick(["Pin", "Battery", "电池", "배터리", "バッテリー", "แบตเตอรี่"])),
+        item(ID_SETTINGS, "\u{E713}", lang.pick(["Cài đặt", "Settings", "设置", "설정", "設定", "การตั้งค่า"])),
         sep(),
     ];
     if let Some(cur) = power {
         let mode = |id, m: PowerMode, label| item(id, if cur == m { CHECK_GLYPH } else { "" }, label);
-        v.push(mode(ID_QUIET, PowerMode::Quiet, t("Power: Quiet", "Nguồn: Yên tĩnh")));
-        v.push(mode(ID_BALANCE, PowerMode::Balance, t("Power: Balance", "Nguồn: Cân bằng")));
-        v.push(mode(ID_PERF, PowerMode::Performance, t("Power: Performance", "Nguồn: Hiệu năng")));
+        v.push(mode(ID_QUIET, PowerMode::Quiet, lang.pick(["Nguồn: Yên tĩnh", "Power: Quiet", "电源：安静", "전원: 저소음", "電源: 静音", "พลังงาน: เงียบ"])));
+        v.push(mode(ID_BALANCE, PowerMode::Balance, lang.pick(["Nguồn: Cân bằng", "Power: Balance", "电源：均衡", "전원: 균형", "電源: バランス", "พลังงาน: สมดุล"])));
+        v.push(mode(ID_PERF, PowerMode::Performance, lang.pick(["Nguồn: Hiệu năng", "Power: Performance", "电源：性能", "전원: 성능", "電源: パフォーマンス", "พลังงาน: ประสิทธิภาพ"])));
         v.push(sep());
     }
-    v.push(item(ID_QUIT, "\u{E711}", t("Quit", "Thoát")));
+    v.push(item(ID_QUIT, "\u{E711}", lang.pick(["Thoát", "Quit", "退出", "종료", "終了", "ออก"])));
     v
 }
 
@@ -551,7 +556,7 @@ unsafe fn measure_menu_item(mi: &mut MEASUREITEMSTRUCT) {
             return;
         }
         let hdc = GetDC(None);
-        let font = make_font(-s(15), w!("Segoe UI"));
+        let font = make_font(-s(15), &ui_face());
         let old = SelectObject(hdc, HGDIOBJ(font.0));
         let text: Vec<u16> = e.label.encode_utf16().collect();
         let mut size = SIZE::default();
@@ -599,7 +604,7 @@ unsafe fn draw_menu_item(d: &DRAWITEMSTRUCT) {
         let flags = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX;
 
         if !e.glyph.is_empty() {
-            let font = make_font(-s(16), w!("Segoe Fluent Icons"));
+            let font = make_font(-s(16), &HSTRING::from("Segoe Fluent Icons"));
             let old = SelectObject(hdc, HGDIOBJ(font.0));
             SetTextColor(hdc, COLORREF(if e.glyph == CHECK_GLYPH { MENU_ACCENT } else { MENU_TEXT }));
             let mut r = RECT { left: rc.left + s(16), top: rc.top, right: rc.left + s(16) + s(24), bottom: rc.bottom };
@@ -609,7 +614,7 @@ unsafe fn draw_menu_item(d: &DRAWITEMSTRUCT) {
             let _ = DeleteObject(HGDIOBJ(font.0));
         }
 
-        let font = make_font(-s(15), w!("Segoe UI"));
+        let font = make_font(-s(15), &ui_face());
         let old = SelectObject(hdc, HGDIOBJ(font.0));
         SetTextColor(hdc, COLORREF(MENU_TEXT));
         let mut r = RECT { left: rc.left + s(46), top: rc.top, right: rc.right - s(8), bottom: rc.bottom };
@@ -639,8 +644,7 @@ unsafe fn enable_dark_menus() {
 unsafe fn show_context_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        let vi = settings::lang() == Lang::Vi;
-        let entries = build_menu_entries(vi, power::get().ok());
+        let entries = build_menu_entries(settings::lang(), power::get().ok());
         if let Ok(mut g) = MENU.lock() {
             *g = entries.clone();
         }
@@ -762,14 +766,14 @@ mod tests {
 
     #[test]
     fn menu_has_navigation_power_checkmark_and_quit() {
-        let e = build_menu_entries(false, Some(PowerMode::Balance));
+        let e = build_menu_entries(Lang::En, Some(PowerMode::Balance));
         let ids: Vec<usize> = e.iter().filter(|x| !x.separator).map(|x| x.id).collect();
         assert_eq!(ids, vec![ID_DASHBOARD, ID_BATTERY, ID_SETTINGS, ID_QUIET, ID_BALANCE, ID_PERF, ID_QUIT]);
         let checked: Vec<usize> = e.iter().filter(|x| x.glyph == CHECK_GLYPH).map(|x| x.id).collect();
         assert_eq!(checked, vec![ID_BALANCE]);
 
         // Máy không đọc được chế độ nguồn (không gaming): bỏ các mục đổi chế độ.
-        let none = build_menu_entries(true, None);
+        let none = build_menu_entries(Lang::Vi, None);
         assert!(!none.iter().any(|x| x.id == ID_QUIET || x.id == ID_PERF));
         assert_eq!(none.last().map(|x| x.id), Some(ID_QUIT));
 
@@ -778,7 +782,7 @@ mod tests {
             assert!(!list.first().unwrap().separator && !list.last().unwrap().separator);
             assert!(list.windows(2).all(|w| !(w[0].separator && w[1].separator)));
         }
-        assert_eq!(build_menu_entries(true, None)[0].label, "Trang chủ");
+        assert_eq!(build_menu_entries(Lang::Vi, None)[0].label, "Trang chủ");
     }
 
     #[test]
@@ -832,10 +836,14 @@ pub fn acquire_single_instance(notify_if_running: bool, lang: Lang) -> Option<Si
                 if let Ok(hwnd) = FindWindowW(w!("LenovoToolkitTrayWnd"), w!("LenovoToolkitTray")) {
                     let _ = PostMessageW(Some(hwnd), WM_SHOW_EXISTING, WPARAM(0), LPARAM(0));
                 }
-                let text = HSTRING::from(match lang {
-                    Lang::Vi => "Lenovo Toolkit đang chạy rồi. Đã mở lại cửa sổ hiện có (hoặc kiểm tra khay hệ thống).",
-                    Lang::En => "Lenovo Toolkit is already running. Showing the existing window (or check the system tray).",
-                });
+                let text = HSTRING::from(lang.pick([
+                    "Lenovo Toolkit đang chạy rồi. Đã mở lại cửa sổ hiện có (hoặc kiểm tra khay hệ thống).",
+                    "Lenovo Toolkit is already running. Showing the existing window (or check the system tray).",
+                    "Lenovo Toolkit 已在运行。已显示现有窗口（也可查看系统托盘）。",
+                    "Lenovo Toolkit이 이미 실행 중입니다. 열려 있는 창을 표시합니다(또는 시스템 트레이를 확인하세요).",
+                    "Lenovo Toolkit は既に実行中です。既存のウィンドウを表示します (システムトレイもご確認ください)。",
+                    "Lenovo Toolkit ทำงานอยู่แล้ว กำลังแสดงหน้าต่างเดิม (หรือดูที่ถาดระบบ)",
+                ]));
                 let title = HSTRING::from(crate::app_title());
                 MessageBoxW(None, &text, &title, MB_OK | MB_ICONINFORMATION);
             }

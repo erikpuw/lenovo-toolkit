@@ -29,7 +29,7 @@
 | Lenovo software | Vantage, Legion Zone, Legion Space and the Lenovo hotkey service can be disabled. The app applies the choice again at every start. |
 | Tray | Hover shows power mode, CPU, GPU, RAM, fans and battery. The right-click menu switches power mode. A window hidden in the tray stops reading sensors and gives its memory back. |
 | Autorun | A scheduled task at logon starts the app hidden in the tray. |
-| Languages | English and Vietnamese. |
+| Languages | Vietnamese, English, Simplified Chinese, Korean, Japanese and Thai, in both the app and the installer. |
 
 ## Supported laptops
 

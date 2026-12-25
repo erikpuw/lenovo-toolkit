@@ -1,6 +1,7 @@
 use crate::install::{APP_NAME, APP_VERSION, TASK_NAME, launch_installed_app};
 use crate::shortcut;
-use crate::{ActionOutcome, AppState, Mode, Status};
+use crate::{ActionOutcome, AppState, Mode, Status, words};
+use lenovo_toolkit_core::lang::Lang;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -35,8 +36,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, w};
 
 const LOGICAL_W: i32 = 560;
-const LOGICAL_H_INSTALL: i32 = 500;
-const LOGICAL_H_UNINSTALL: i32 = 360;
+const LOGICAL_H_INSTALL: i32 = 516;
+const LOGICAL_H_UNINSTALL: i32 = 376;
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const WM_APP_AUTO_RUN: u32 = WM_APP + 1;
@@ -115,7 +116,8 @@ impl Palette {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HitId {
-    LangToggle,
+    LangMenu,
+    LangItem(Lang),
     Browse,
     CheckStartup,
     CheckStartMenu,
@@ -130,6 +132,8 @@ struct Layout {
     title: RECT,
     subtitle: RECT,
     lang_btn: RECT,
+    lang_list: RECT,
+    lang_items: [RECT; Lang::ALL.len()],
     options_card: RECT,
     folder_label: RECT,
     edit_frame: RECT,
@@ -178,10 +182,14 @@ impl Layout {
             Mode::Uninstall => LOGICAL_H_UNINSTALL,
         };
 
-        let lang_w = 44;
+        let lang_w = 132;
         let title = rect(m, 16, cw - lang_w - 10, 26, dpi);
         let subtitle = rect(m, 44, cw - lang_w - 10, 18, dpi);
-        let lang_btn = rect(m + cw - lang_w, 18, lang_w, 28, dpi);
+        let lang_x = m + cw - lang_w;
+        let lang_btn = rect(lang_x, 18, lang_w, 28, dpi);
+        let lang_row = 30;
+        let lang_list = rect(lang_x, 48, lang_w, 8 + lang_row * Lang::ALL.len() as i32, dpi);
+        let lang_items = Lang::ALL.map(|l| rect(lang_x + 4, 52 + lang_row * l as i32, lang_w - 8, lang_row, dpi));
 
         let opt_y = 74;
         let opt_h = match mode {
@@ -209,8 +217,8 @@ impl Layout {
 
         let perm_y = opt_y + opt_h + 12;
         let perm_h = match mode {
-            Mode::Install => 104,
-            Mode::Uninstall => 86,
+            Mode::Install => 120,
+            Mode::Uninstall => 102,
         };
         let perm_card = rect(m, perm_y, cw, perm_h, dpi);
         let perm_title = rect(inner_x, perm_y + 10, inner_w, 18, dpi);
@@ -223,7 +231,7 @@ impl Layout {
 
         let btn_h = 34;
         let btn_y = ch - 20 - btn_h;
-        let primary_w = 148;
+        let primary_w = 168;
         let cancel_w = 92;
         let finish_w = 116;
 
@@ -235,6 +243,8 @@ impl Layout {
             title,
             subtitle,
             lang_btn,
+            lang_list,
+            lang_items,
             options_card,
             folder_label,
             edit_frame,
@@ -258,9 +268,16 @@ impl Layout {
         }
     }
 
-    fn hit_test(&self, mode: Mode, status: Status, x: i32, y: i32) -> Option<HitId> {
+    fn hit_test(&self, mode: Mode, status: Status, lang_open: bool, x: i32, y: i32) -> Option<HitId> {
         if pt_in_rect(self.lang_btn, x, y) {
-            return Some(HitId::LangToggle);
+            return Some(HitId::LangMenu);
+        }
+        // Danh sách ngôn ngữ đang mở thì che các nút bên dưới; bấm ra ngoài chỉ đóng nó lại.
+        if lang_open {
+            return Lang::ALL
+                .into_iter()
+                .find(|l| pt_in_rect(self.lang_items[*l as usize], x, y))
+                .map(HitId::LangItem);
         }
         if status == Status::Done {
             if pt_in_rect(self.finish_btn, x, y) {
@@ -300,17 +317,23 @@ struct GdiResources {
     font_bold: HFONT,
     font_body: HFONT,
     font_small: HFONT,
+    font_icon: HFONT,
+    /// Tên mỗi ngôn ngữ viết bằng font riêng của nó, theo thứ tự `Lang::ALL`.
+    font_names: [HFONT; Lang::ALL.len()],
     edit_brush: HBRUSH,
 }
 
 impl GdiResources {
-    fn new(dpi: u32, pal: Palette) -> Self {
+    fn new(dpi: u32, pal: Palette, lang: Lang) -> Self {
+        let face = lang.font();
         unsafe {
             Self {
-                font_title: make_font(sc(21, dpi), FW_SEMIBOLD.0 as i32),
-                font_bold: make_font(sc(14, dpi), FW_SEMIBOLD.0 as i32),
-                font_body: make_font(sc(14, dpi), FW_NORMAL.0 as i32),
-                font_small: make_font(sc(13, dpi), FW_NORMAL.0 as i32),
+                font_title: make_font(sc(21, dpi), FW_SEMIBOLD.0 as i32, face),
+                font_bold: make_font(sc(14, dpi), FW_SEMIBOLD.0 as i32, face),
+                font_body: make_font(sc(14, dpi), FW_NORMAL.0 as i32, face),
+                font_small: make_font(sc(13, dpi), FW_NORMAL.0 as i32, face),
+                font_icon: make_font(sc(14, dpi), FW_NORMAL.0 as i32, "Segoe MDL2 Assets"),
+                font_names: Lang::ALL.map(|l| make_font(sc(14, dpi), FW_NORMAL.0 as i32, l.font())),
                 edit_brush: CreateSolidBrush(pal.input_bg),
             }
         }
@@ -324,12 +347,16 @@ impl Drop for GdiResources {
             let _ = DeleteObject(HGDIOBJ(self.font_bold.0));
             let _ = DeleteObject(HGDIOBJ(self.font_body.0));
             let _ = DeleteObject(HGDIOBJ(self.font_small.0));
+            let _ = DeleteObject(HGDIOBJ(self.font_icon.0));
+            for font in self.font_names {
+                let _ = DeleteObject(HGDIOBJ(font.0));
+            }
             let _ = DeleteObject(HGDIOBJ(self.edit_brush.0));
         }
     }
 }
 
-unsafe fn make_font(px: i32, weight: i32) -> HFONT {
+unsafe fn make_font(px: i32, weight: i32, face: &str) -> HFONT {
     unsafe {
         CreateFontW(
             -px,
@@ -345,7 +372,7 @@ unsafe fn make_font(px: i32, weight: i32) -> HFONT {
             CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY,
             (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
-            w!("Segoe UI"),
+            &HSTRING::from(face),
         )
     }
 }
@@ -360,12 +387,13 @@ struct WindowData {
     hovered: Option<HitId>,
     pressed: Option<HitId>,
     tracking_mouse: bool,
+    lang_open: bool,
 }
 
 impl WindowData {
     fn new(state: AppState, dpi: u32) -> Self {
         let pal = Palette::for_theme(state.dark);
-        let res = GdiResources::new(dpi, pal);
+        let res = GdiResources::new(dpi, pal, state.lang);
         Self {
             state,
             dpi,
@@ -376,11 +404,16 @@ impl WindowData {
             hovered: None,
             pressed: None,
             tracking_mouse: false,
+            lang_open: false,
         }
     }
 
     fn layout(&self) -> Layout {
         Layout::compute(self.state.mode, self.dpi)
+    }
+
+    fn hit_test(&self, x: i32, y: i32) -> Option<HitId> {
+        self.layout().hit_test(self.state.mode, self.state.status, self.lang_open, x, y)
     }
 
     fn sync_edit_control(&mut self) {
@@ -455,16 +488,20 @@ impl WindowData {
 
     fn handle_click(&mut self, hwnd: HWND, hit: HitId) {
         match hit {
-            HitId::LangToggle => {
-                self.state.is_vi = !self.state.is_vi;
+            HitId::LangMenu => {
+                self.lang_open = !self.lang_open;
+            }
+            HitId::LangItem(lang) => {
+                self.lang_open = false;
+                self.state.lang = lang;
+                // Ô nhập thư mục phải nhận font mới trước khi font cũ bị xóa.
+                let old = std::mem::replace(&mut self.res, GdiResources::new(self.dpi, self.pal, lang));
+                self.sync_edit_control();
+                drop(old);
             }
             HitId::Browse => {
                 let cur = PathBuf::from(self.state.install_dir_text.trim());
-                let title = if self.state.is_vi {
-                    "Chọn thư mục cài đặt Lenovo Toolkit"
-                } else {
-                    "Choose Lenovo Toolkit installation folder"
-                };
+                let title = self.state.lang.pick(words::PICK_DIR);
                 if let Some(chosen) = shortcut::pick_folder(Some(hwnd), &cur, title) {
                     let final_dir = if chosen
                         .file_name()
@@ -575,12 +612,11 @@ impl WindowData {
                 pal.text_pri,
                 DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0,
             );
-            let subtitle = match (s.mode, s.is_vi) {
-                (Mode::Install, true) => "Trình cài đặt bộ công cụ nhẹ cho laptop Lenovo",
-                (Mode::Install, false) => "Installer for lightweight Lenovo laptop toolkit",
-                (Mode::Uninstall, true) => "Gỡ cài đặt Lenovo Toolkit khỏi máy tính",
-                (Mode::Uninstall, false) => "Uninstall Lenovo Toolkit from this computer",
-            };
+            let say = |text| s.lang.pick(text);
+            let subtitle = say(match s.mode {
+                Mode::Install => words::ABOUT,
+                Mode::Uninstall => words::ABOUT_UNINSTALL,
+            });
             draw_text(
                 hdc,
                 subtitle,
@@ -589,18 +625,13 @@ impl WindowData {
                 pal.text_sec,
                 DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0,
             );
-            let lang_lbl = if s.is_vi { "EN" } else { "VI" };
-            self.draw_button(hdc, lay.lang_btn, lang_lbl, HitId::LangToggle, false);
+            self.draw_lang_button(hdc, lay.lang_btn);
 
             // Options card
             draw_round_box(hdc, lay.options_card, sc(8, dpi), pal.card, pal.border);
             match s.mode {
                 Mode::Install => {
-                    let folder_lbl = if s.is_vi {
-                        "Thư mục cài đặt"
-                    } else {
-                        "Installation folder"
-                    };
+                    let folder_lbl = say(words::INSTALL_DIR);
                     draw_text(
                         hdc,
                         folder_lbl,
@@ -610,60 +641,40 @@ impl WindowData {
                         DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0,
                     );
                     draw_round_box(hdc, lay.edit_frame, sc(6, dpi), pal.input_bg, pal.border);
-                    let browse_lbl = if s.is_vi { "Chọn thư mục…" } else { "Browse…" };
+                    let browse_lbl = say(words::BROWSE);
                     self.draw_button(hdc, lay.browse_btn, browse_lbl, HitId::Browse, false);
 
                     self.draw_checkbox(
                         hdc,
                         lay.chk_startup,
                         s.enable_startup_task,
-                        if s.is_vi {
-                            "Khởi động ẩn cùng Windows (Task Scheduler, không chớp cửa sổ)"
-                        } else {
-                            "Start minimized with Windows (Task Scheduler, no console flash)"
-                        },
+                        say(words::START_WITH_WINDOWS),
                         HitId::CheckStartup,
                     );
                     self.draw_checkbox(
                         hdc,
                         lay.chk_start_menu,
                         s.create_start_menu,
-                        if s.is_vi {
-                            "Tạo lối tắt trong Start Menu"
-                        } else {
-                            "Create Start Menu shortcut"
-                        },
+                        say(words::START_MENU),
                         HitId::CheckStartMenu,
                     );
                     self.draw_checkbox(
                         hdc,
                         lay.chk_desktop,
                         s.create_desktop,
-                        if s.is_vi {
-                            "Tạo lối tắt ngoài Desktop"
-                        } else {
-                            "Create Desktop shortcut"
-                        },
+                        say(words::DESKTOP),
                         HitId::CheckDesktop,
                     );
                     self.draw_checkbox(
                         hdc,
                         lay.chk_launch,
                         s.launch_after,
-                        if s.is_vi {
-                            "Mở Lenovo Toolkit sau khi cài xong"
-                        } else {
-                            "Launch Lenovo Toolkit after installation"
-                        },
+                        say(words::LAUNCH),
                         HitId::CheckLaunch,
                     );
                 }
                 Mode::Uninstall => {
-                    let title = if s.is_vi {
-                        "Gỡ cài đặt Lenovo Toolkit khỏi máy tính này"
-                    } else {
-                        "Uninstall Lenovo Toolkit from this computer"
-                    };
+                    let title = say(words::UNINSTALL_TITLE);
                     draw_text(
                         hdc,
                         title,
@@ -674,7 +685,7 @@ impl WindowData {
                     );
                     let folder = format!(
                         "{}: {}",
-                        if s.is_vi { "Thư mục" } else { "Folder" },
+                        say(words::FOLDER),
                         s.install_dir_text
                     );
                     draw_text(
@@ -690,11 +701,7 @@ impl WindowData {
 
             // Permissions & system changes card
             draw_round_box(hdc, lay.perm_card, sc(8, dpi), pal.card, pal.border);
-            let perm_hdr = if s.is_vi {
-                "Quyền & thay đổi trên máy"
-            } else {
-                "Permissions & system changes"
-            };
+            let perm_hdr = say(words::CHANGES);
             draw_text(
                 hdc,
                 perm_hdr,
@@ -705,32 +712,11 @@ impl WindowData {
             );
 
             let (uac_txt, uac_col) = if s.elevated {
-                (
-                    if s.is_vi {
-                        "• Quyền quản trị (UAC): Đã cấp"
-                    } else {
-                        "• Administrator (UAC): Granted"
-                    },
-                    pal.ok,
-                )
+                (say(words::UAC_GRANTED), pal.ok)
             } else if need_uac {
-                (
-                    if s.is_vi {
-                        "• Quyền quản trị (UAC): Sẽ hỏi khi bấm để ghi thư mục hệ thống / tạo Task"
-                    } else {
-                        "• Administrator (UAC): Will prompt to write system folder / startup task"
-                    },
-                    pal.warn,
-                )
+                (say(words::UAC_ASKS), pal.warn)
             } else {
-                (
-                    if s.is_vi {
-                        "• Quyền quản trị (UAC): Không cần (cài trong thư mục người dùng)"
-                    } else {
-                        "• Administrator (UAC): Not required (user folder install)"
-                    },
-                    pal.ok,
-                )
+                (say(words::UAC_NOT_NEEDED), pal.ok)
             };
             draw_text(
                 hdc,
@@ -741,38 +727,7 @@ impl WindowData {
                 DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_END_ELLIPSIS.0 | DT_NOPREFIX.0,
             );
 
-            let details = match s.mode {
-                Mode::Install => {
-                    let task = if s.enable_startup_task {
-                        if s.is_vi {
-                            format!(
-                                "• Tạo Scheduled Task \"{TASK_NAME}\" chạy thẳng lenovo-toolkit.exe --minimized (HighestAvailable)"
-                            )
-                        } else {
-                            format!(
-                                "• Creates Scheduled Task \"{TASK_NAME}\" launching lenovo-toolkit.exe --minimized (HighestAvailable)"
-                            )
-                        }
-                    } else if s.is_vi {
-                        "• Không tạo lịch tự khởi động cùng Windows".into()
-                    } else {
-                        "• No Windows startup task will be created".into()
-                    };
-                    let reg = if s.is_vi {
-                        "• Đăng ký gỡ cài đặt trong Windows Settings -> Apps"
-                    } else {
-                        "• Registers uninstall entry in Windows Settings -> Apps"
-                    };
-                    format!("{task}\n{reg}")
-                }
-                Mode::Uninstall => {
-                    if s.is_vi {
-                        "• Tắt Lenovo Toolkit, xoá Scheduled Task, lối tắt và mục Settings -> Apps (giữ cài đặt người dùng)".into()
-                    } else {
-                        "• Stops Lenovo Toolkit, removes Scheduled Task, shortcuts and Settings -> Apps entry (keeps user settings)".into()
-                    }
-                }
-            };
+            let details = details_text(s.mode, s.enable_startup_task, s.lang);
             draw_text(
                 hdc,
                 &details,
@@ -783,11 +738,7 @@ impl WindowData {
             );
 
             // Unsigned notice
-            let notice = if s.is_vi {
-                "Bản cài đặt chưa có chữ ký số (Unsigned) · Chỉ tải từ github.com/erikpuw/lenovo-toolkit"
-            } else {
-                "Unsigned installer build · Download only from github.com/erikpuw/lenovo-toolkit"
-            };
+            let notice = say(words::UNSIGNED);
             draw_text(
                 hdc,
                 notice,
@@ -816,23 +767,22 @@ impl WindowData {
 
             // Bottom action buttons
             if s.status == Status::Done {
-                let finish_txt = if s.is_vi { "Hoàn tất" } else { "Finish" };
+                let finish_txt = say(words::FINISH);
                 self.draw_button(hdc, lay.finish_btn, finish_txt, HitId::Finish, true);
             } else {
-                let cancel_txt = if s.is_vi { "Đóng" } else { "Cancel" };
+                let cancel_txt = say(words::CLOSE);
                 self.draw_button(hdc, lay.cancel_btn, cancel_txt, HitId::Cancel, false);
 
-                let primary_txt = match (s.mode, s.is_vi, need_uac && !s.elevated) {
-                    (Mode::Install, true, true) => "Cài đặt (UAC)",
-                    (Mode::Install, true, false) => "Cài đặt",
-                    (Mode::Install, false, true) => "Install (UAC)",
-                    (Mode::Install, false, false) => "Install",
-                    (Mode::Uninstall, true, true) => "Gỡ cài đặt (UAC)",
-                    (Mode::Uninstall, true, false) => "Gỡ cài đặt",
-                    (Mode::Uninstall, false, true) => "Uninstall (UAC)",
-                    (Mode::Uninstall, false, false) => "Uninstall",
-                };
-                self.draw_button(hdc, lay.primary_btn, primary_txt, HitId::Primary, true);
+                let action = say(match s.mode {
+                    Mode::Install => words::INSTALL,
+                    Mode::Uninstall => words::UNINSTALL,
+                });
+                let uac = if need_uac && !s.elevated { " (UAC)" } else { "" };
+                self.draw_button(hdc, lay.primary_btn, &format!("{action}{uac}"), HitId::Primary, true);
+            }
+
+            if self.lang_open {
+                self.draw_lang_list(hdc, &lay);
             }
         }
     }
@@ -875,6 +825,44 @@ impl WindowData {
                 text_col,
                 DT_CENTER.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0,
             );
+        }
+    }
+
+    /// Nút quả cầu ghi tên ngôn ngữ đang dùng, bấm để mở danh sách.
+    unsafe fn draw_lang_button(&self, hdc: HDC, r: RECT) {
+        let pal = self.pal;
+        let s = |v| sc(v, self.dpi);
+        let lang = self.state.lang;
+        let fill = if self.hovered == Some(HitId::LangMenu) { pal.btn_hover } else { pal.btn_bg };
+        let flags = DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0;
+        unsafe {
+            draw_round_box(hdc, r, s(6), fill, pal.border);
+            draw_text(hdc, "\u{E774}", RECT { left: r.left + s(10), ..r }, self.res.font_icon, pal.text_pri, flags);
+            let name = RECT { left: r.left + s(32), ..r };
+            draw_text(hdc, lang.name(), name, self.res.font_names[lang as usize], pal.text_pri, flags);
+            draw_text(hdc, "\u{E70D}", RECT { left: r.right - s(24), ..r }, self.res.font_icon, pal.text_sec, flags);
+        }
+    }
+
+    unsafe fn draw_lang_list(&self, hdc: HDC, lay: &Layout) {
+        let pal = self.pal;
+        let s = |v| sc(v, self.dpi);
+        let flags = DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_NOPREFIX.0;
+        unsafe {
+            draw_round_box(hdc, lay.lang_list, s(8), pal.card, pal.border);
+            for lang in Lang::ALL {
+                let r = lay.lang_items[lang as usize];
+                let current = lang == self.state.lang;
+                if current || self.hovered == Some(HitId::LangItem(lang)) {
+                    draw_round_box(hdc, r, s(6), pal.btn_hover, pal.btn_hover);
+                }
+                let name = RECT { left: r.left + s(8), ..r };
+                draw_text(hdc, lang.name(), name, self.res.font_names[lang as usize], pal.text_pri, flags);
+                if current {
+                    let check = RECT { left: r.right - s(24), ..r };
+                    draw_text(hdc, "\u{E73E}", check, self.res.font_icon, pal.text_pri, flags);
+                }
+            }
         }
     }
 
@@ -935,6 +923,17 @@ impl WindowData {
                 DT_LEFT.0 | DT_VCENTER.0 | DT_SINGLELINE.0 | DT_END_ELLIPSIS.0 | DT_NOPREFIX.0,
             );
         }
+    }
+}
+
+/// Các thay đổi trên máy, ghi trong khung quyền.
+fn details_text(mode: Mode, startup: bool, lang: Lang) -> String {
+    match mode {
+        Mode::Install => {
+            let task = if startup { words::ADDS_STARTUP } else { words::NO_STARTUP };
+            format!("{}\n{}", lang.pick(task).replace("{task}", TASK_NAME), lang.pick(words::REGISTERS))
+        }
+        Mode::Uninstall => lang.pick(words::REMOVES).into(),
     }
 }
 
@@ -1005,7 +1004,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 let dpi = GetDpiForWindow(hwnd);
                 if dpi > 0 && dpi != data.dpi {
                     data.dpi = dpi;
-                    data.res = GdiResources::new(dpi, data.pal);
+                    data.res = GdiResources::new(dpi, data.pal, data.state.lang);
                 }
                 if data.state.dark {
                     let dark_flag: i32 = 1;
@@ -1060,7 +1059,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 let new_dpi = hiword(wparam.0) as u32;
                 if new_dpi > 0 {
                     data.dpi = new_dpi;
-                    data.res = GdiResources::new(new_dpi, data.pal);
+                    data.res = GdiResources::new(new_dpi, data.pal, data.state.lang);
                     let suggested = &*(lparam.0 as *const RECT);
                     let _ = SetWindowPos(
                         hwnd,
@@ -1109,7 +1108,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     data.tracking_mouse = true;
                 }
                 let (x, y) = lparam_xy(lparam);
-                let hit = data.layout().hit_test(data.state.mode, data.state.status, x, y);
+                let hit = data.hit_test(x, y);
                 if hit != data.hovered {
                     data.hovered = hit;
                     let _ = InvalidateRect(Some(hwnd), None, false);
@@ -1146,8 +1145,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_LBUTTONDOWN => unsafe {
             if let Some(data) = get_data(hwnd) {
                 let (x, y) = lparam_xy(lparam);
-                let hit = data.layout().hit_test(data.state.mode, data.state.status, x, y);
+                let hit = data.hit_test(x, y);
                 data.pressed = hit;
+                if hit.is_none() && data.lang_open {
+                    data.lang_open = false;
+                    let _ = InvalidateRect(Some(hwnd), None, false);
+                }
                 if hit.is_some() {
                     SetCapture(hwnd);
                     let _ = InvalidateRect(Some(hwnd), None, false);
@@ -1161,7 +1164,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 if prev_pressed.is_some() {
                     let _ = ReleaseCapture();
                     let (x, y) = lparam_xy(lparam);
-                    let hit = data.layout().hit_test(data.state.mode, data.state.status, x, y);
+                    let hit = data.hit_test(x, y);
                     if hit == prev_pressed
                         && let Some(h) = hit
                     {
@@ -1176,6 +1179,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_KEYDOWN => unsafe {
             let vk = wparam.0 as u16;
             if let Some(data) = get_data(hwnd) {
+                if vk == VK_ESCAPE.0 && data.lang_open {
+                    data.lang_open = false;
+                    let _ = InvalidateRect(Some(hwnd), None, false);
+                    return LRESULT(0);
+                }
                 if vk == VK_ESCAPE.0 {
                     let _ = DestroyWindow(hwnd);
                     return LRESULT(0);
@@ -1311,7 +1319,7 @@ pub fn run(state: AppState) -> Result<(), String> {
             let _ = SetWindowPos(hwnd, None, rx, ry, rw, rh, SWP_NOZORDER | SWP_NOACTIVATE);
             if let Some(d) = get_data(hwnd) {
                 d.dpi = real_dpi;
-                d.res = GdiResources::new(real_dpi, d.pal);
+                d.res = GdiResources::new(real_dpi, d.pal, d.state.lang);
                 d.sync_edit_control();
             }
         }
@@ -1325,4 +1333,87 @@ pub fn run(state: AppState) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::SIZE;
+    use windows::Win32::Graphics::Gdi::GetTextExtentPoint32W;
+
+    fn text_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        let mut size = SIZE::default();
+        unsafe {
+            let old = SelectObject(hdc, HGDIOBJ(font.0));
+            let _ = GetTextExtentPoint32W(hdc, &wide, &mut size);
+            SelectObject(hdc, old);
+        }
+        size.cx
+    }
+
+    /// Khung quyền phải đủ cao cho mọi dòng ở mọi ngôn ngữ.
+    #[test]
+    fn details_fit_in_every_language() {
+        use windows::Win32::Graphics::Gdi::DT_CALCRECT;
+        let hdc = unsafe { CreateCompatibleDC(None) };
+        for (mode, dpi) in [(Mode::Install, 96), (Mode::Uninstall, 96), (Mode::Install, 144), (Mode::Uninstall, 144)] {
+            let area = Layout::compute(mode, dpi).perm_details;
+            for lang in Lang::ALL {
+                let res = GdiResources::new(dpi, Palette::for_theme(true), lang);
+                let mut wide: Vec<u16> = details_text(mode, true, lang).encode_utf16().collect();
+                let mut r = area;
+                unsafe {
+                    let old = SelectObject(hdc, HGDIOBJ(res.font_small.0));
+                    DrawTextW(hdc, &mut wide, &mut r, DT_CALCRECT | DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+                    SelectObject(hdc, old);
+                }
+                assert!(r.bottom <= area.bottom, "{lang:?} {mode:?} @{dpi}: {} > {}", r.bottom, area.bottom);
+            }
+        }
+        unsafe {
+            let _ = DeleteDC(hdc);
+        }
+    }
+
+    /// Chữ một dòng của bộ cài phải vừa chỗ của nó ở mọi ngôn ngữ.
+    #[test]
+    fn single_line_texts_fit_in_every_language() {
+        let pal = Palette::for_theme(true);
+        let hdc = unsafe { CreateCompatibleDC(None) };
+        for dpi in [96, 144] {
+            let lay = Layout::compute(Mode::Install, dpi);
+            for lang in Lang::ALL {
+                let res = GdiResources::new(dpi, pal, lang);
+                let primary = |w| format!("{} (UAC)", lang.pick(w));
+                let checkbox = RECT { left: lay.chk_startup.left + sc(25, dpi), ..lay.chk_startup };
+                let name = RECT { left: lay.lang_btn.left + sc(32, dpi), right: lay.lang_btn.right - sc(26, dpi), ..lay.lang_btn };
+                let mut rows = vec![
+                    (res.font_small, lay.subtitle, lang.pick(words::ABOUT).to_string()),
+                    (res.font_small, lay.subtitle, lang.pick(words::ABOUT_UNINSTALL).into()),
+                    (res.font_bold, lay.uninstall_title, lang.pick(words::UNINSTALL_TITLE).into()),
+                    (res.font_body, lay.browse_btn, lang.pick(words::BROWSE).into()),
+                    (res.font_small, lay.notice, lang.pick(words::UNSIGNED).into()),
+                    (res.font_body, lay.cancel_btn, lang.pick(words::CLOSE).into()),
+                    (res.font_bold, lay.finish_btn, lang.pick(words::FINISH).into()),
+                    (res.font_bold, lay.primary_btn, primary(words::INSTALL)),
+                    (res.font_bold, lay.primary_btn, primary(words::UNINSTALL)),
+                    (res.font_names[lang as usize], name, lang.name().into()),
+                ];
+                for w in [words::START_WITH_WINDOWS, words::START_MENU, words::DESKTOP, words::LAUNCH] {
+                    rows.push((res.font_body, checkbox, lang.pick(w).into()));
+                }
+                for w in [words::UAC_GRANTED, words::UAC_ASKS, words::UAC_NOT_NEEDED] {
+                    rows.push((res.font_small, lay.perm_uac, lang.pick(w).into()));
+                }
+                for (font, area, text) in rows {
+                    let (need, have) = (text_width(hdc, font, &text), area.right - area.left);
+                    assert!(need <= have, "{lang:?} @{dpi}: {need} > {have}: {text}");
+                }
+            }
+        }
+        unsafe {
+            let _ = DeleteDC(hdc);
+        }
+    }
 }

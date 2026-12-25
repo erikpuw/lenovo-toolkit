@@ -14,6 +14,7 @@ pub mod gamezone;
 pub mod games;
 pub mod its;
 pub mod keys;
+pub mod lang;
 pub mod lighting;
 pub mod power;
 pub mod process;
